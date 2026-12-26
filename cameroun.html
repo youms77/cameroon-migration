@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Le Cameroun, départ et accueil – Migrations</title>
+<!-- Page 1.4 « Le Cameroun, terre de départ et d'accueil » en 4 écrans :
+     1. Présentation (photo, description, 4 tuiles, graphique des 3 mesures pour 8 destinations)
+     2. Planisphère : flèches de départ (rouge) et d'arrivée (vert d'eau) du Cameroun, par couche
+     3. Globe : Partir / Accueillir, sites de réfugiés en zoom
+     4. Carte des régions (deck.gl 3D) : déplacés internes, nombre ↔ pour 1 000 habitants
+     Données : donnees/cameroun.js (écrit par scripts/cameroun/04_export_dashboard.R). Aucun accès internet requis. -->
+<link rel="stylesheet" href="commun/theme.css">
+<script src="commun/socle.js"></script>
+<style>
+  .texte-presentation { gap: 14px; }
+  .tuile { padding: 12px 14px 10px; }
+  .tuile .val { font-size: 34px; }
+  .tuile.principale .val { font-size: 38px; }
+  /* Graphique clé de l'écran 1 : petits multiples 3 mesures × 8 destinations */
+  #graphe text { font-family: var(--police); font-size: 16px; fill: var(--encre-2); }
+  #graphe .entete text { fill: var(--encre); font-weight: 650; }
+  #graphe .barre { fill: var(--depart); opacity: .85; }
+  #graphe .rangee:hover .fond { fill: var(--voile); }
+  #graphe .nd { fill: var(--encre-3); font-style: italic; }
+  /* Panneaux de gauche : courts, pour ne jamais toucher la légende */
+  .p-gauche { max-height: calc(100vh - var(--haut-entete) - 290px); }
+  .p-gauche .bascule { display: flex; width: 100%; margin: 4px 0 10px; }
+  .p-gauche .bascule button { flex: 1; padding: 7px 4px; }
+  .p-gauche [hidden] { display: none !important; }
+  .p-gauche .sous-titre { margin-bottom: 10px; }
+  .p-gauche .phrase { font-size: 16px; color: var(--encre-2); line-height: 1.4; margin: 0 0 10px; }
+  .p-gauche .phrase b { color: var(--encre); }
+  #lecteur .lecteur .annee { font-size: 30px; }
+  #lecteur .bornes { display: flex; justify-content: space-between; font-size: 16px; color: var(--encre-3); }
+  .p-legende .legende .case { min-width: 44px; }
+  /* Carte deck.gl (écran 4) */
+  #carte-regions .deck-tooltip { background: none !important; padding: 0 !important; }
+  .bouton.mini { padding: 6px 12px; }
+</style>
+</head>
+<body>
+
+<!-- ============ Écran 1 : Présentation ============ -->
+<section class="ecran" data-ecran="presentation">
+  <div class="presentation">
+    <figure class="illustration" id="illustration"></figure>
+    <div class="texte-presentation">
+      <div class="surtitre">Page 4 · Le Cameroun</div>
+      <h1>Terre de départ et d'accueil</h1>
+      <div class="description">
+        <p>Le Cameroun est une <b>terre de départ</b> : des Camerounais vivent, étudient ou sont réfugiés à l'étranger. C'est aussi une <b>terre d'accueil</b>, surtout pour des réfugiés venus de Centrafrique et du Nigéria.</p>
+        <p>Dans le pays, d'autres fuient sans franchir de frontière : les <b>déplacés internes</b>. Les écrans suivants montrent les départs, les arrivées, puis les régions.</p>
+      </div>
+      <div class="notion"><div class="titre">La notion : trois définitions, trois sources</div><b>Migrant</b> : né au Cameroun, vit ailleurs (ONU DESA). <b>Réfugié</b> : protégé par le HCR. <b>Étudiant</b> : inscrit dans le supérieur à l'étranger (UNESCO). Une même personne peut compter deux fois : <b>ces chiffres ne s'additionnent pas</b>.</div>
+      <div class="bas-presentation">
+        <div class="tuiles" id="tuiles"></div>
+        <div class="graphe-cle">
+          <h3>Les 8 premières destinations, trois mesures</h3>
+          <div class="sous" id="graphe-sous"></div>
+          <div class="zone" id="graphe"></div>
+        </div>
+      </div>
+      <div class="suite"><button class="bouton" data-aller="planisphere">Voir le planisphère →</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Écran 2 : Planisphère ============ -->
+<section class="ecran" data-ecran="planisphere">
+  <div class="scene" id="carte"></div>
+  <aside class="panneau p-gauche" style="width:350px">
+    <h1>Qui part, qui arrive ?</h1>
+    <p class="sous-titre" id="sous-plani"></p>
+    <div class="bascule" id="couches-plani">
+      <button data-c="migrants" class="actif">Migrants</button>
+      <button data-c="refugies">Réfugiés</button>
+      <button data-c="etudiants">Étudiants</button>
+    </div>
+    <p class="phrase" id="phrase-plani"></p>
+  </aside>
+</section>
+
+<!-- ============ Écran 3 : Globe ============ -->
+<section class="ecran" data-ecran="globe">
+  <div class="scene" id="scene"></div>
+  <aside class="panneau p-gauche" style="width:350px">
+    <h1 id="titre-globe">Partir</h1>
+    <div class="bascule" id="actes">
+      <button data-a="partir" class="actif">Partir</button>
+      <button data-a="accueillir">Accueillir</button>
+    </div>
+    <div class="bascule" id="couches-globe">
+      <button data-c="migrants" class="actif">Migrants</button>
+      <button data-c="refugies">Réfugiés</button>
+      <button data-c="etudiants">Étudiants</button>
+    </div>
+    <div class="bascule" id="vues-globe" hidden>
+      <button data-v="refugies" class="actif">Réfugiés</button>
+      <button data-v="immigres">Immigrés</button>
+      <button data-v="sites">Sites</button>
+    </div>
+    <div id="lecteur"></div>
+  </aside>
+  <div class="panneau p-legende legende" id="legende-globe"></div>
+</section>
+
+<!-- ============ Écran 4 : Carte des régions ============ -->
+<section class="ecran" data-ecran="regions">
+  <div class="scene" id="carte-regions"></div>
+  <aside class="panneau p-gauche" style="width:370px">
+    <h1>Déplacés dans le pays</h1>
+    <div class="bascule" id="mesures">
+      <button data-m="nombre" class="actif">Nombre</button>
+      <button data-m="taux">Pour 1 000 habitants</button>
+    </div>
+    <p class="phrase" id="phrase-taux"></p>
+    <p class="phrase" id="phrase-flux"></p>
+    <button class="bouton mini actif" id="b-flux">Flèches 2018 : affichées</button>
+  </aside>
+  <div class="panneau p-legende legende" id="legende-regions"></div>
+</section>
+
+<script src="lib/d3.v7.9.0.min.js"></script>
+<script src="lib/globe.gl.2.45.3.min.js"></script>
+<script src="lib/deck.gl.9.3.12.min.js"></script>
+<script src="donnees/monde.js"></script>
+<script src="donnees/pays.js"></script>
+<script src="donnees/cameroun.js"></script>
+<script src="donnees/illustrations.js" onerror="window.ILLUSTRATIONS = {}"></script>
+<script>
+(() => {
+  'use strict';
+  const D = window.DONNEES_CAMEROUN, F = MIG.fmt, C = window.CENTRES;
+  const PA = D.partir, AC = D.accueillir, IN = D.interne;
+  MIG.page({ id: 'cameroun', fiche: true, outils: true });
+  MIG.illustration(document.getElementById('illustration'), 'cameroun');
+
+  // ---- Utilitaires ------------------------------------------------------------------------------
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const vide = v => v == null || !isFinite(v);
+  const court = i => MIG.nom(i).replace('République centrafricaine', 'Centrafrique').replace('Congo-Brazzaville', 'Congo');
+  const rgb = (nom, a = 255) => { const n = parseInt(MIG.css(nom).replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255, a]; };
+  const rgbHex = (hex, a = 255) => { const n = parseInt(hex.replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255, a]; };
+  const bascule = (sel, attr, val) => $$(sel + ' button').forEach(b => b.classList.toggle('actif', b.dataset[attr] === val));
+  // Étiquettes de légende courtes : borne basse de chaque classe.
+  const kf = v => v >= 1000 ? F.n1(v / 1000) + ' k' : F.n0(v);
+  const ech = (s, f = kf) => MIG.echelle(s, { fmt: F.compact, etiquettes: ['< ' + f(s[0]), ...s.slice(0, -1).map(f), '≥ ' + f(s[s.length - 1])] });
+
+  // Les trois couches : départs (Camerounais à l'étranger) et arrivées (venus au Cameroun).
+  const COUCHE = {
+    migrants: { cle: 'm', unite: 'migrants', echelle: ech([1000, 5000, 10000, 25000, 50000, 100000]),
+                arrivees: AC.immigres_2024, anArr: 2024, libArr: 'immigrés nés dans ce pays (ONU DESA, mi-2024)' },
+    refugies: { cle: 'r', unite: 'réfugiés et demandeurs d’asile', echelle: ech([100, 500, 1000, 5000, 10000, 50000]),
+                arrivees: AC.refugies_2025, anArr: 2025, libArr: 'réfugiés et demandeurs d’asile venus de ce pays (HCR, fin 2025)' },
+    etudiants: { cle: 'e', unite: 'étudiants', echelle: ech([50, 100, 500, 1000, 2500, 5000]),
+                 arrivees: AC.etudiants_2023, anArr: 2023, libArr: 'étudiants venus de ce pays (UNESCO, 2023 ; origines africaines seulement)' }
+  };
+  const ci = c => PA.couches[c];
+  const dep = (i, c, an = ci(c).annee) => { const s = PA.pays[i] && PA.pays[i][COUCHE[c].cle]; return s && s[an] > 0 ? s[an] : null; };
+  const arr = (i, c) => COUCHE[c].arrivees.find(x => x.iso === i) || null;
+  const META_COUCHE = { migrants: 0, refugies: 1, etudiants: 2 };
+
+  // =================================================================================================
+  // Écran 1 – Présentation
+  // =================================================================================================
+  const refCmr = AC.cemac.find(x => x.couche === 'refugies' && x.iso === 'CMR');
+  $('#tuiles').innerHTML = [
+    { val: F.n0(D.choc.diaspora.valeur), lib: 'Camerounais vivant à l’étranger (mi-2024)', src: 'ONU DESA', cls: 'principale' },
+    { val: F.n0(D.choc.refugies.valeur), lib: 'réfugiés et demandeurs d’asile accueillis (fin 2025)',
+      src: `HCR · ${F.n1(refCmr.pour_1000)} ‰ hab. (CEMAC ${F.n1(AC.cemac_moyenne.refugies)} ‰)`, cls: 'cemac' },
+    { val: F.n0(D.choc.deplaces.valeur), lib: 'déplacés internes (fin 2025)', src: 'HCR' },
+    { val: F.n0(ci('etudiants').total[2023]), lib: 'étudiants camerounais à l’étranger (2023)', src: 'UNESCO' }
+  ].map(t => `<div class="tuile ${t.cls || ''}"><div class="val">${t.val}</div><div class="lib">${t.lib}</div><div class="src">${t.src}</div></div>`).join('');
+
+  const bulleG = Object.assign(document.createElement('div'), { className: 'bulle bulle-flottante' });
+  document.body.appendChild(bulleG);
+  function graphe() {
+    const el = $('#graphe'), W = el.clientWidth || 480, H = el.clientHeight || 270;
+    const cles = ['migrants', 'refugies', 'etudiants'], top = ci('migrants').classement.slice(0, 8).map(r => r.iso);
+    const gauche = 96, colW = (W - gauche) / 3, haut = 26, pas = (H - haut) / top.length;
+    const max = Object.fromEntries(cles.map(c => [c, d3.max(top, i => dep(i, c)) || 1]));
+    const svg = d3.select(el).html('').append('svg').attr('class', 'graphe').attr('viewBox', `0 0 ${W} ${H}`);
+    cles.forEach((c, k) => svg.append('g').attr('class', 'entete').append('text').attr('x', gauche + k * colW).attr('y', 17)
+      .text(ci(c).titre));
+    const r = svg.selectAll('.rangee').data(top).join('g').attr('class', 'rangee').attr('transform', (d, k) => `translate(0,${haut + k * pas})`);
+    r.append('rect').attr('class', 'fond').attr('width', W).attr('height', pas - 2).attr('rx', 5).attr('fill', 'transparent');
+    r.append('text').attr('x', 2).attr('y', pas / 2 + 5).text(court);
+    cles.forEach((c, k) => {
+      const x0 = gauche + k * colW, bw = colW - 70, lg = i => dep(i, c) ? Math.max(2, bw * Math.sqrt(dep(i, c) / max[c])) : 0;
+      r.append('rect').attr('class', 'barre').attr('x', x0).attr('y', pas / 2 - 7).attr('height', 14).attr('rx', 3).attr('width', lg);
+      r.append('text').attr('class', i => dep(i, c) ? '' : 'nd').attr('x', i => x0 + lg(i) + 5).attr('y', pas / 2 + 5)
+        .text(i => dep(i, c) ? F.compact(dep(i, c)) : 'non déclaré');
+    });
+    r.on('mousemove', (ev, i) => {
+      bulleG.innerHTML = `<b>${MIG.nom(i)}</b><br>` + cles.map(c => `${ci(c).titre} (${ci(c).annee}) : <span class="v">${dep(i, c) ? F.n0(dep(i, c)) : 'non déclaré'}</span>`).join('<br>');
+      bulleG.classList.add('visible');
+      bulleG.style.left = Math.min(ev.clientX + 16, innerWidth - bulleG.offsetWidth - 12) + 'px';
+      bulleG.style.top = Math.min(ev.clientY + 14, innerHeight - bulleG.offsetHeight - 12) + 'px';
+    }).on('mouseleave', () => bulleG.classList.remove('visible'));
+    $('#graphe-sous').textContent = `Camerounais dans chaque pays (migrants ${ci('migrants').annee}, réfugiés ${ci('refugies').annee}, étudiants ${ci('etudiants').annee}). Survolez une ligne.`;
+  }
+
+  // =================================================================================================
+  // Écran 2 – Planisphère : le Cameroun choisi d'office, flèches de la couche active
+  // =================================================================================================
+  let couchePlani = 'migrants', carte = null;
+  const flechesCmr = c => [
+    ...ci(c).classement.slice(0, 10).map(r => ({ de: 'CMR', vers: r.iso, valeur: r.v, sens: 'depart',
+      bulle: `<b>Cameroun → ${MIG.nom(r.iso)}</b><br><span class="v">${F.n0(r.v)}</span> ${COUCHE[c].unite} (${ci(c).annee})` })),
+    ...COUCHE[c].arrivees.filter(r => C[r.iso]).slice(0, 10).map(r => ({ de: r.iso, vers: 'CMR', valeur: r.v, sens: 'arrivee',
+      bulle: `<b>${MIG.nom(r.iso)} → Cameroun</b><br><span class="v">${F.n0(r.v)}</span> ${COUCHE[c].unite} (${COUCHE[c].anArr})` }))];
+  function choisirCmr() { if (carte) carte.choisir('CMR', { fleches: flechesCmr(couchePlani) }); }
+  function majPlani() {
+    bascule('#couches-plani', 'c', couchePlani);
+    const c = couchePlani, x = ci(c);
+    $('#sous-plani').innerHTML = 'Rouge : Camerounais vivant dans les 10 premiers pays. Vert d’eau : personnes venues des 10 premiers pays. Cliquez sur un autre pays pour voir ses flèches.';
+    $('#phrase-plani').innerHTML = c === 'migrants' ? `<b>${x.titre}</b> : nés dans un pays, vivant dans un autre (ONU DESA, mi-2024).`
+      : c === 'refugies' ? `<b>${x.titre}</b> et demandeurs d'asile (HCR, fin 2025).`
+      : `<b>${x.titre}</b> du supérieur (UNESCO, 2023). Arrivées : origines africaines seulement.`;
+    carte.regler({ valeur: i => dep(i, c), echelle: COUCHE[c].echelle, titreValeur: `${x.titre} camerounais par pays, ${x.annee}`,
+                   unite: COUCHE[c].unite, cliquable: i => i === 'CMR' || !!dep(i, c) || !!arr(i, c) });
+    MIG.fiche.fermer(); choisirCmr();
+    MIG.source(D.metas.partir[META_COUCHE[c]]);
+  }
+  function fichePlani(i) {
+    const c = couchePlani, x = ci(c);
+    if (i === 'CMR') return ficheCameroun(c);
+    const d = dep(i, c), a = arr(i, c), cl = x.classement.find(r => r.iso === i);
+    MIG.fiche.ouvrir({
+      iso: i,
+      kpis: [{ lib: `${x.titre} camerounais dans ce pays (${x.annee})`, val: d ? F.n0(d) : '—', principal: true, det: d ? '' : 'aucun ou non déclaré' },
+             { lib: `Venus de ce pays au Cameroun (${COUCHE[c].anArr})`, val: a ? F.n0(a.v) : '—', det: COUCHE[c].libArr }],
+      rang: `Destination des Camerounais : <b>${cl ? F.rang(cl.rang) : '—'}</b> sur ${x.classement.length}` +
+            (a ? ` · origine des arrivées : <b>${F.rang(a.rang)}</b> sur ${COUCHE[c].arrivees.length}` : ''),
+      comparaison: cl && cl.cemac != null ? { titre: `${x.titre} dans ce pays, pour 1 000 habitants du pays d'origine`, fmt: v => F.n1(v) + ' ‰',
+        lignes: [{ lib: 'Cameroun', valeur: cl.cmr, type: 'pays' }, { lib: 'Moyenne CEMAC', valeur: cl.cemac, type: 'cemac' }] } : null,
+      note: cl && cl.cemac != null ? 'Moyenne CEMAC « poolée » : personnes des 6 pays CEMAC dans ce pays ÷ population des 6 pays.' : null
+    });
+  }
+
+  // Fiche du Cameroun (écrans 2 et 3) : total de la couche et comparaison CEMAC pour 1 000 habitants.
+  function ficheCameroun(c) {
+    const x = ci(c), moi = x.cemac.find(r => r.iso === 'CMR');
+    const rn = 1 + x.cemac.filter(r => r.v > moi.v).length, rt = 1 + x.cemac.filter(r => r.pour_1000 > moi.pour_1000).length;
+    MIG.fiche.ouvrir({
+      iso: 'CMR',
+      kpis: [{ lib: `${x.titre} camerounais à l'étranger (${x.annee})`, val: F.n0(x.total[x.annee]), principal: true,
+               det: c === 'etudiants' ? `dont ${F.n0(x.somme_destinations[x.annee])} dans les pays qui détaillent l’origine` : x.meta.source }],
+      rang: `Parmi les 6 pays CEMAC : <b>${F.rang(rn)}</b> en nombre, <b>${F.rang(rt)}</b> pour 1 000 habitants`,
+      comparaison: { titre: `${x.titre} à l'étranger, pour 1 000 habitants (${x.annee})`, fmt: v => F.n1(v) + ' ‰', lignes: [
+        ...x.cemac.slice().sort((a, b) => b.pour_1000 - a.pour_1000).map(r => ({ lib: court(r.iso), valeur: r.pour_1000, type: r.iso === 'CMR' ? 'pays' : '' })),
+        { lib: 'Moyenne CEMAC', valeur: x.cemac_moyenne, type: 'cemac' }] },
+      sections: [{ titre: 'Premières destinations', couleur: 'var(--depart)', chips: x.classement.slice(0, 6).map(r => ({ iso: r.iso, v: F.compact(r.v) })) }],
+      surChip: j => (ecrans.actuel === 'globe' ? fichePartir(j) : fichePlani(j))
+    });
+  }
+
+  // =================================================================================================
+  // Écran 3 – Globe : Partir (couches + lecteur) / Accueillir (réfugiés, immigrés, sites)
+  // =================================================================================================
+  let g = null, monde = null, acte = 'partir', coucheG = 'migrants', anG = ci('migrants').annee, vueA = 'refugies';
+  const ECH_A = { refugies: ech([100, 1000, 5000, 10000, 100000, 250000]), immigres: ech([1000, 2500, 5000, 10000, 100000, 250000]) };
+  const valA = i => { const r = (vueA === 'immigres' ? AC.immigres_2024 : AC.refugies_2025).find(x => x.iso === i); return r ? r.v : null; };
+  const PTS = AC.points, maxPt = d3.max(PTS, p => p.total);
+  const REG = Object.fromEntries(IN.regions.map(r => [r.pcode, r]));
+  const contours = IN.geo.features.flatMap(f => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates)
+    .map(p => ({ pts: p[0].map(([lng, lat]) => [lat, lng]) })));
+
+  function initGlobe() {
+    g = MIG.globe($('#scene'), { valeur: i => dep(i, coucheG, anG), echelle: COUCHE.migrants.echelle, fmt: F.n0,
+      cliquable: i => i === 'CMR' || !vide(dep(i, coucheG, anG)), vue: { lat: 18, lng: 6, altitude: 2.35 }, surClic: i => clicGlobe(i) });
+    monde = g.monde;
+    g.rotation(false); const br = $('#b-rotation'); if (br) br.classList.remove('actif');
+    monde.pointLat(d => d.lat).pointLng(d => d.lng).pointAltitude(0.012).pointResolution(40).pointsMerge(false)
+      .pointRadius(d => Math.max(0.045, 0.62 * Math.sqrt(d.total / maxPt)))
+      .pointLabel(d => `<div class="bulle"><b>${d.noms.replace(/ · /g, ', ')}</b><br><span class="v">${F.n0(d.total)}</span> réfugiés et demandeurs d'asile<br><span class="discret">${REG[d.region] ? REG[d.region].nom : ''} · placé : ${d.methode}</span><br><span class="clic">Cliquer pour la fiche →</span></div>`)
+      .onPointClick(d => ficheSite(d))
+      .pathPoints('pts').pathPointLat(p => p[0]).pathPointLng(p => p[1]).pathPointAlt(0.006).pathStroke(1.2).pathTransitionDuration(0);
+    const couleurs = () => monde.pointColor(() => MIG.rgba(MIG.css('--arrivee'), 0.78)).pathColor(() => MIG.css('--bord-fort'));
+    MIG.surTheme(couleurs); couleurs();
+    MIG.fiche.surFermer(() => { if (ecrans.actuel === 'globe') arcsGlobe(); });
+    majGlobe();
+  }
+  function arcsGlobe() {
+    if (acte === 'partir') {
+      const L = Object.keys(PA.pays).map(i => ({ i, v: dep(i, coucheG, anG) })).filter(x => x.v).sort((a, b) => b.v - a.v).slice(0, 10);
+      g.arcs(L.map(x => ({ de: 'CMR', vers: x.i, valeur: x.v, sens: 'depart', bulle: `<b>Cameroun → ${MIG.nom(x.i)}</b><br><span class="v">${F.n0(x.v)}</span> ${COUCHE[coucheG].unite} (${anG})` })));
+    } else if (vueA !== 'sites') {
+      const L = (vueA === 'immigres' ? AC.immigres_2024 : AC.refugies_2025).filter(r => C[r.iso]).slice(0, 10);
+      g.arcs(L.map(r => ({ de: r.iso, vers: 'CMR', valeur: r.v, sens: 'arrivee', bulle: `<b>${MIG.nom(r.iso)} → Cameroun</b><br><span class="v">${F.n0(r.v)}</span> ${vueA === 'immigres' ? 'immigrés (mi-2024)' : 'réfugiés et demandeurs d’asile (fin 2025)'}` })));
+    } else g.arcs([]);
+  }
+  function majGlobe(camera = true) {
+    bascule('#actes', 'a', acte); bascule('#couches-globe', 'c', coucheG); bascule('#vues-globe', 'v', vueA);
+    $('#couches-globe').hidden = acte !== 'partir'; $('#lecteur').hidden = acte !== 'partir'; $('#vues-globe').hidden = acte !== 'accueillir';
+    $('#titre-globe').textContent = acte === 'partir' ? 'Où vivent les Camerounais ?' : (vueA === 'sites' ? 'Où vivent les réfugiés ?' : 'D’où viennent-ils ?');
+    const sites = acte === 'accueillir' && vueA === 'sites';
+    monde.pointsData(sites ? PTS : []).pathsData(sites ? contours : []);
+    const leg = $('#legende-globe');
+    if (g.choisi) MIG.fiche.fermer();
+    if (acte === 'partir') {
+      g.regler({ valeur: i => dep(i, coucheG, anG), echelle: COUCHE[coucheG].echelle, cliquable: i => i === 'CMR' || !vide(dep(i, coucheG, anG)) });
+      COUCHE[coucheG].echelle.legende(leg, `${ci(coucheG).titre} camerounais par pays, ${anG}`, ['sans', 'cemac', 'departs']);
+      if (camera) monde.pointOfView({ lat: 18, lng: 6, altitude: 2.35 }, 1500);
+      MIG.source(D.metas.partir[META_COUCHE[coucheG]]);
+    } else if (!sites) {
+      g.regler({ valeur: valA, echelle: ECH_A[vueA], cliquable: i => i === 'CMR' || !vide(valA(i)) });
+      ECH_A[vueA].legende(leg, vueA === 'immigres' ? 'Immigrés au Cameroun par pays de naissance, mi-2024' : 'Réfugiés et demandeurs d’asile au Cameroun par origine, fin 2025', ['sans', 'cemac', 'arrivees']);
+      if (camera) monde.pointOfView({ lat: 9, lng: 14, altitude: 1.25 }, 1500);
+      MIG.source(D.metas.accueillir.slice(0, 2));
+    } else {
+      g.regler({ valeur: () => null, cliquable: i => i === 'CMR' });
+      const nl = AC.non_localise;
+      leg.innerHTML = `<div class="titre">Réfugiés et demandeurs d'asile par lieu, fin 2025</div><div class="note">
+        <span><span class="puce" style="background:var(--arrivee);width:14px;height:14px"></span>rayon ∝ racine de l'effectif</span>
+        <span>disque au centre de la zone administrative</span>
+        <span>non localisés : ${F.n0(nl.total)} personnes (${nl.n} lieux)</span></div>`;
+      if (camera) monde.pointOfView({ lat: 6.3, lng: 13.2, altitude: 0.36 }, 1600);
+      MIG.source(D.metas.accueillir.slice(0, 5));
+    }
+    arcsGlobe();
+  }
+  function majLecteur() {
+    MIG.lecteur($('#lecteur'), ci(coucheG).annees, a => { anG = a; if (g) majGlobe(false); }, { depart: ci(coucheG).annee, intervalle: 900 });
+  }
+  function clicGlobe(i) {
+    if (acte === 'partir') return fichePartir(i);
+    if (i === 'CMR') return ficheCmrAccueil();
+    const r = AC.refugies_2025.find(x => x.iso === i), m = AC.immigres_2024.find(x => x.iso === i), o = AC.origines[i] || {};
+    const ans = Object.keys(o.r || {}).map(Number).sort((a, b) => a - b);
+    g.choisir(i, { focus: ['CMR'], altitude: 1.4 }); arcsGlobe();
+    MIG.fiche.ouvrir({
+      iso: i,
+      kpis: [{ lib: 'Réfugiés et demandeurs d’asile au Cameroun (fin 2025)', val: r ? F.n0(r.v) : '—', det: 'HCR', principal: vueA !== 'immigres' },
+             { lib: 'Immigrés au Cameroun nés dans ce pays (mi-2024)', val: m ? F.n0(m.v) : '—', det: 'ONU DESA, réfugiés inclus', principal: vueA === 'immigres' }],
+      rang: `Origine des réfugiés : <b>${r ? F.rang(r.rang) : '—'}</b> sur ${AC.refugies_2025.length} · des immigrés : <b>${m ? F.rang(m.rang) : '—'}</b> sur ${AC.immigres_2024.length}`,
+      comparaison: compAccueil(),
+      serie: ans.length > 1 ? { titre: `Réfugiés et demandeurs d'asile venus de ce pays, ${ans[0]}-${ans[ans.length - 1]}`, x: ans, y: ans.map(a => o.r[a]) } : null
+    });
+  }
+  function compAccueil() {
+    const L = AC.cemac.filter(x => x.couche === 'refugies' && x.pour_1000 != null).sort((a, b) => b.pour_1000 - a.pour_1000);
+    return { titre: 'Réfugiés et demandeurs d’asile accueillis pour 1 000 habitants (fin 2025)', fmt: v => F.n1(v) + ' ‰', lignes: [
+      ...L.map(x => ({ lib: court(x.iso), valeur: x.pour_1000, type: x.iso === 'CMR' ? 'pays' : '' })),
+      { lib: 'Moyenne CEMAC', valeur: AC.cemac_moyenne.refugies, type: 'cemac' }] };
+  }
+  function ficheCmrAccueil() {
+    g.choisir('CMR', { altitude: 1.4 }); arcsGlobe();
+    const L = AC.cemac.filter(x => x.couche === 'refugies' && x.pour_1000 != null), moi = L.find(x => x.iso === 'CMR');
+    const rn = 1 + L.filter(x => x.v > moi.v).length, rt = 1 + L.filter(x => x.pour_1000 > moi.pour_1000).length;
+    const ans = Object.keys(AC.serie_refugies).map(Number).sort((a, b) => a - b);
+    MIG.fiche.ouvrir({
+      iso: 'CMR',
+      kpis: [{ lib: 'Réfugiés et demandeurs d’asile accueillis (fin 2025)', val: F.n0(D.choc.refugies.valeur), det: 'HCR', principal: true },
+             { lib: 'Immigrés (mi-2024)', val: F.n0(AC.immigres_total.valeur), det: 'ONU DESA' }], kpisDeux: true,
+      rang: `Parmi les ${L.length} pays CEMAC renseignés : <b>${F.rang(rn)}</b> en nombre, <b>${F.rang(rt)}</b> pour 1 000 habitants`,
+      comparaison: compAccueil(),
+      serie: { titre: `Réfugiés et demandeurs d'asile au Cameroun, ${ans[0]}-${ans[ans.length - 1]}`, x: ans, y: ans.map(a => AC.serie_refugies[a]) },
+      sections: [{ titre: 'Premières origines', couleur: 'var(--arrivee)', chips: AC.refugies_2025.slice(0, 6).map(r => ({ iso: r.iso, v: F.compact(r.v) })) }],
+      surChip: j => clicGlobe(j)
+    });
+  }
+  function fichePartir(i) {
+    if (i === 'CMR') { g.choisir('CMR', { altitude: 2.35 }); arcsGlobe(); return ficheCameroun(coucheG); }
+    const x = ci(coucheG), s = PA.pays[i] && PA.pays[i][COUCHE[coucheG].cle], cl = x.classement.find(r => r.iso === i);
+    g.choisir(i, { focus: ['CMR'], altitude: 1.9 }); arcsGlobe();
+    MIG.fiche.ouvrir({
+      iso: i,
+      kpis: ['migrants', 'refugies', 'etudiants'].map(c => ({ lib: `${ci(c).titre} camerounais (${ci(c).annee})`, val: dep(i, c) ? F.n0(dep(i, c)) : 'non déclaré', principal: c === coucheG })),
+      rang: `${x.titre} : <b>${cl ? F.rang(cl.rang) : '—'}</b> destination sur ${x.classement.length}`,
+      comparaison: cl && cl.cemac != null ? { titre: `${x.titre} dans ce pays, pour 1 000 habitants du pays d'origine`, fmt: v => F.n1(v) + ' ‰',
+        lignes: [{ lib: 'Cameroun', valeur: cl.cmr, type: 'pays' }, { lib: 'Moyenne CEMAC', valeur: cl.cemac, type: 'cemac' }] } : null,
+      serie: s ? { titre: `${x.titre} camerounais, ${x.annees[0]}-${x.annees[x.annees.length - 1]}`, x: x.annees, y: x.annees.map(a => s[a] ?? null) } : null
+    });
+  }
+  function ficheSite(p) {
+    const sites = AC.sites.filter(s => Math.abs(s.lng - p.lng) < 1e-6 && Math.abs(s.lat - p.lat) < 1e-6), orig = {};
+    sites.forEach(s => (s.origines || '').split(';').filter(Boolean).forEach(x => { const [iso, n] = x.split(':'); orig[iso] = (orig[iso] || 0) + +n; }));
+    monde.pointOfView({ lat: p.lat, lng: p.lng, altitude: 0.26 }, 1200);
+    MIG.fiche.ouvrir({
+      iso: 'SITE', titre: p.noms.replace(/ · /g, ', '),
+      lieu: `Région : ${REG[p.region] ? REG[p.region].nom : '—'} · ${p.n_lieux > 1 ? p.n_lieux + ' lieux du HCR au même point' : '1 lieu du HCR'}`,
+      kpis: [{ lib: 'Réfugiés (fin 2025)', val: F.n0(p.refugies), principal: true }, { lib: 'Demandeurs d’asile', val: F.n0(p.demandeurs) }], kpisDeux: true,
+      rang: `<b>${F.rang(PTS.indexOf(p) + 1)}</b> point sur ${PTS.length} · ${F.n1(100 * p.total / D.choc.refugies.valeur)} % des réfugiés et demandeurs d'asile du pays`,
+      sections: [{ titre: 'Origine des réfugiés', couleur: 'var(--arrivee)', chips: Object.entries(orig).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([iso, n]) => ({ iso, v: F.n0(n) })) }],
+      note: `<b>Position :</b> ${p.methode}. Le HCR ne donne pas de coordonnées : ce n'est pas l'emplacement exact du camp.`
+    });
+  }
+
+  // =================================================================================================
+  // Écran 4 – Carte des régions (deck.gl, sans fond de tuiles)
+  // =================================================================================================
+  let deckgl = null, mesure = 'nombre', voirFlux = true, eleve = 0;
+  const ECH3 = { nombre: ech([25000, 50000, 100000, 200000, 400000]), taux: ech([10, 20, 40, 60, 80], F.n0) };
+  const valReg = r => mesure === 'nombre' ? r.idp : r.taux;
+  const maxReg = { nombre: d3.max(IN.regions, r => r.idp), taux: d3.max(IN.regions, r => r.taux) };
+  const CENTRE = Object.fromEntries(IN.geo.features.map(f => [f.properties.pcode, [f.properties.centre_lng, f.properties.centre_lat]]));
+  const HAUT = 160000;
+  const DECALAGE = { CM007: [-8, -24], CM010: [-78, 6], CM008: [62, 4], CM005: [-34, 46] };   // étiquettes des 4 régions de l'ouest, très proches
+  const elev = r => vide(valReg(r)) ? 0 : eleve * HAUT * valReg(r) / maxReg[mesure];
+  const VOISINS = { type: 'FeatureCollection', features: window.MONDE.features.filter(f => ['NGA', 'TCD', 'CAF', 'COG', 'GAB', 'GNQ'].includes(f.properties.iso_a3)) };
+  const POS_VOISIN = { NGA: [8.6, 9.6], TCD: [16.2, 11.3], CAF: [16.6, 6.6], GNQ: [10.4, 1.6], GAB: [11.6, 1.4], COG: [15.6, 1.4] };
+  const VUE3 = { longitude: 12.3, latitude: 6.5, zoom: 5.72, pitch: 45, bearing: -12 };
+  const fluxArcs = () => {
+    const nwsw = [(CENTRE.CM007[0] + CENTRE.CM010[0]) / 2, (CENTRE.CM007[1] + CENTRE.CM010[1]) / 2];
+    return IN.flux.filter(f => f.source === 'OCHA 2018' && !['CM007', 'CM010'].includes(f.accueil)).map(f => ({ ...f, de: nwsw, vers: CENTRE[f.accueil] }));
+  };
+  const sansEsp = s => s.replace(/[  ]/g, ' ');
+  function couches3() {
+    const cBord = rgb('--bord-fort', 200), cSans = rgb('--sans-donnee'), e = ECH3[mesure];
+    const etiq = IN.regions.map(r => ({ r, pos: [...CENTRE[r.pcode], elev(r) + 6000] }));
+    return [
+      new deck.GeoJsonLayer({ id: 'voisins', data: VOISINS, filled: true, stroked: true, getFillColor: rgb('--panneau-plein'), getLineColor: cBord,
+        lineWidthMinPixels: 1, updateTriggers: { getFillColor: [MIG.theme] } }),
+      new deck.TextLayer({ id: 'voisins-noms', data: Object.keys(POS_VOISIN), getPosition: i => POS_VOISIN[i], getText: court, getSize: 16,
+        getColor: rgb('--encre-3'), fontFamily: 'Inter, Segoe UI, sans-serif', characterSet: 'auto', updateTriggers: { getColor: [MIG.theme] } }),
+      new deck.GeoJsonLayer({ id: 'contour', data: IN.geo, filled: false, stroked: true, getLineColor: rgb('--encre-3', 230), lineWidthMinPixels: 1.5,
+        updateTriggers: { getLineColor: [MIG.theme] } }),
+      new deck.GeoJsonLayer({ id: 'regions', data: IN.geo, extruded: true, wireframe: true, filled: true,
+        getElevation: f => elev(REG[f.properties.pcode]),
+        getFillColor: f => { const v = valReg(REG[f.properties.pcode]); return vide(v) ? cSans : rgbHex(e.couleur(v), 245); },
+        getLineColor: cBord, material: { ambient: 0.55, diffuse: 0.55, shininess: 20, specularColor: [40, 40, 40] },
+        pickable: true, autoHighlight: true, highlightColor: [255, 255, 255, 70],
+        transitions: { getElevation: { duration: 1300, easing: t => 1 - Math.pow(1 - t, 3) }, getFillColor: 900 },
+        updateTriggers: { getElevation: [mesure, eleve], getFillColor: [mesure, MIG.theme], getLineColor: [MIG.theme] },
+        onClick: info => info.object && ficheRegion(info.object.properties.pcode) }),
+      ...(voirFlux ? [new deck.ArcLayer({ id: 'flux', data: fluxArcs(), getSourcePosition: d => d.de, getTargetPosition: d => d.vers,
+        getSourceColor: rgb('--depart'), getTargetColor: rgb('--arrivee'), getWidth: d => 4 + 10 * Math.sqrt(d.valeur / 60000), getHeight: 0.9,
+        widthUnits: 'pixels', pickable: true, updateTriggers: { getSourceColor: [MIG.theme], getTargetColor: [MIG.theme] } })] : []),
+      new deck.TextLayer({ id: 'etiquettes', data: etiq, getPosition: d => d.pos,
+        getText: d => sansEsp(`${d.r.nom}\n${vide(valReg(d.r)) ? 'sans donnée' : (mesure === 'nombre' ? F.n0(d.r.idp) : F.n1(d.r.taux) + ' ‰')}`),
+        getSize: 16, getColor: rgb('--encre'), background: true, getBackgroundColor: rgb('--panneau-plein', 225), backgroundPadding: [6, 3, 6, 3],
+        fontFamily: 'Inter, Segoe UI, sans-serif', fontWeight: 600, characterSet: 'auto', lineHeight: 1.15,
+        getTextAnchor: 'middle', getAlignmentBaseline: 'bottom', billboard: true, getPixelOffset: d => DECALAGE[d.r.pcode] || [0, 0],
+        parameters: { depthCompare: 'always', depthWriteEnabled: false },
+        transitions: { getPosition: { duration: 1300, easing: t => 1 - Math.pow(1 - t, 3) } },
+        updateTriggers: { getPosition: [mesure, eleve], getText: [mesure], getColor: [MIG.theme], getBackgroundColor: [MIG.theme] } })
+    ];
+  }
+  function bulle3({ object, layer }) {
+    if (!object) return null;
+    let h;
+    if (layer.id === 'regions') {
+      const r = REG[object.properties.pcode];
+      h = `<b>${r.nom}</b><br>` + (vide(r.idp) ? '<span class="discret">sans donnée de déplacés internes</span>' :
+        `<span class="v">${F.n0(r.idp)}</span> déplacés internes<br><span class="v">${F.n1(r.taux)}</span> pour 1 000 habitants`) + '<br><span class="clic">Cliquer pour la fiche →</span>';
+    } else if (layer.id === 'flux') {
+      h = `<b>Nord-Ouest / Sud-Ouest → ${REG[object.accueil].nom}</b><br><span class="v">${F.n0(object.valeur)}</span> déplacés (OCHA, septembre 2018)<br><span class="discret">région d'origine non séparée</span>`;
+    } else return null;
+    return { html: `<div class="bulle">${h}</div>`, style: { background: 'none', padding: '0', border: '0' } };
+  }
+  const majDeck = () => deckgl && deckgl.setProps({ layers: couches3() });
+  function majRegions() {
+    bascule('#mesures', 'm', mesure);
+    ECH3[mesure].legende($('#legende-regions'), mesure === 'nombre' ? 'Déplacés internes par région, fin 2025' : 'Déplacés internes pour 1 000 habitants, fin 2025',
+      ['sans', { html: 'hauteur = valeur' }, ...(voirFlux ? ['departs', 'arrivees'] : [])]);
+    majDeck();
+    MIG.source(D.metas.interne.slice(0, voirFlux ? 5 : 3));
+  }
+  function ficheRegion(pc) {
+    const r = REG[pc], n = IN.national.n_regions_donnees, sd = vide(r.idp);
+    MIG.fiche.ouvrir({
+      iso: 'REGION', titre: r.nom, lieu: `Région du Cameroun · ${F.n0(r.pop)} habitants (projection 2025)`,
+      kpis: sd ? [{ lib: 'Déplacés internes (fin 2025)', val: 'sans donnée', principal: true, det: 'le HCR ne publie pas de chiffre pour cette région ; cela ne veut pas dire zéro' }]
+        : [{ lib: 'Déplacés internes (fin 2025)', val: F.n0(r.idp), principal: mesure === 'nombre', det: `${F.n1(r.part)} % des ${n} régions renseignées` },
+           { lib: 'Pour 1 000 habitants', val: F.n1(r.taux), unite: '‰', principal: mesure === 'taux', det: `${F.n0(r.idp)} ÷ ${F.n0(r.pop)} × 1 000` }],
+      kpisDeux: !sd,
+      rang: sd ? `Non classée : ${n} régions sur 10 ont une donnée.` : `En nombre : <b>${F.rang(r.rang_nombre)}</b> sur ${n} · pour 1 000 habitants : <b>${F.rang(r.rang_taux)}</b> sur ${n}`,
+      comparaison: sd ? null : { titre: 'Déplacés internes pour 1 000 habitants (fin 2025)', fmt: v => F.n1(v) + ' ‰', lignes: [
+        { lib: r.nom, valeur: r.taux, type: 'pays' }, { lib: 'Cameroun', valeur: IN.national.taux }, { lib: 'Moyenne CEMAC', valeur: IN.cemac.moyenne, type: 'cemac' }] },
+      serie: pc === 'CM004' ? { titre: `Extrême-Nord, tours DTM ${IN.dtm.tours[0]} à ${IN.dtm.tours[IN.dtm.tours.length - 1]} (tour 29 : juin 2025)`, x: IN.dtm.tours, y: IN.dtm.extremenord } : null,
+      note: 'Population : OCHA COD-PS, projection BUCREP 2025 (recensement de 2005, sans migrations internes). Moyenne CEMAC « poolée » (HCR, Banque mondiale 2025).'
+    });
+  }
+  function initRegions() {
+    const nw = REG.CM007, sw = REG.CM010, en = IN.flux.find(f => f.origine === 'AUTRES'), enTot = IN.flux.find(f => f.origine === 'CM004');
+    $('#phrase-taux').innerHTML = `${IN.national.n_regions_donnees} régions sur 10 ont une donnée (les autres sont grises, jamais 0). Le Nord-Ouest a plus de déplacés que le Sud-Ouest (<b>${F.n0(nw.idp)}</b> contre <b>${F.n0(sw.idp)}</b>) mais, pour 1 000 habitants, le Sud-Ouest passe devant (<b>${F.n1(sw.taux)}</b> contre <b>${F.n1(nw.taux)}</b>).`;
+    $('#phrase-flux').innerHTML = '<b>Flux entre régions :</b> aucune source de 2025 ne les donne. ' +
+      (en.valeur === 0 ? `Dans l'Extrême-Nord, aucun des ${F.n0(enTot.valeur)} déplacés ne vient d'une autre région (OIM, juin 2025). ` : '') +
+      'Flèches : déplacés de la crise du Nord-Ouest/Sud-Ouest accueillis dans le Littoral et l’Ouest en septembre 2018 (OCHA).';
+    deckgl = new deck.Deck({ parent: $('#carte-regions'), views: new deck.MapView({ repeat: false }),
+      initialViewState: { ...VUE3, zoom: 5.0, pitch: 0, bearing: 0 }, controller: { dragRotate: true, scrollZoom: true },
+      layers: couches3(), getTooltip: bulle3, getCursor: ({ isHovering }) => isHovering ? 'pointer' : 'grab' });
+    MIG.surTheme(() => { if (ecrans.actuel === 'regions') majRegions(); });
+  }
+  function ouvrirRegions() {
+    eleve = 0; majRegions();
+    setTimeout(() => deckgl.setProps({ initialViewState: { ...VUE3, transitionDuration: 1800, transitionInterpolator: new deck.FlyToInterpolator() } }), 250);
+    setTimeout(() => { eleve = 1; majDeck(); }, 1100);
+  }
+
+  // =================================================================================================
+  // Écrans et commandes
+  // =================================================================================================
+  const ecrans = MIG.ecrans([
+    { id: 'presentation', titre: 'Présentation', init: graphe, surOuvrir: () => MIG.source(D.meta) },
+    { id: 'planisphere', titre: 'Planisphère', init: () => {
+        carte = MIG.planisphere($('#carte'), { valeur: i => dep(i, couchePlani), echelle: COUCHE.migrants.echelle, fmt: F.n0, unite: 'migrants',
+          titreValeur: 'Migrants camerounais par pays, 2024', surClic: i => fichePlani(i) });
+        MIG.fiche.surFermer(() => { if (ecrans.actuel === 'planisphere') choisirCmr(); });
+        majPlani();
+      }, surOuvrir: () => { if (carte) { choisirCmr(); MIG.source(D.metas.partir[META_COUCHE[couchePlani]]); } } },
+    { id: 'globe', titre: 'Globe', init: () => { majLecteur(); initGlobe(); }, surOuvrir: () => { if (monde) { monde.resumeAnimation(); majGlobe(false); } } },
+    { id: 'regions', titre: 'Régions', init: initRegions, surOuvrir: ouvrirRegions }
+  ], { surChange: id => { if (monde && id !== 'globe') monde.pauseAnimation(); } });
+
+  $$('#couches-plani button').forEach(b => b.onclick = () => { couchePlani = b.dataset.c; majPlani(); });
+  $$('#actes button').forEach(b => b.onclick = () => { acte = b.dataset.a; majGlobe(); });
+  $$('#couches-globe button').forEach(b => b.onclick = () => { coucheG = b.dataset.c; anG = ci(coucheG).annee; majLecteur(); majGlobe(false); });
+  $$('#vues-globe button').forEach(b => b.onclick = () => { vueA = b.dataset.v; majGlobe(); });
+  $$('#mesures button').forEach(b => b.onclick = () => {
+    mesure = b.dataset.m; majRegions();
+    deckgl.setProps({ initialViewState: { ...VUE3, bearing: mesure === 'taux' ? 6 : -12, transitionDuration: 1300, transitionInterpolator: new deck.FlyToInterpolator() } });
+  });
+  $('#b-flux').onclick = () => { voirFlux = !voirFlux; $('#b-flux').classList.toggle('actif', voirFlux);
+    $('#b-flux').textContent = `Flèches 2018 : ${voirFlux ? 'affichées' : 'masquées'}`; majRegions(); };
+})();
+</script>
+</body>
+</html>

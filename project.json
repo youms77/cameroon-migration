@@ -1,0 +1,52 @@
+{
+  "id": "cameroon-migration",
+  "type": "club-session",
+  "title": {
+    "fr": "Les migrations en chiffres, de la planète au Cameroun",
+    "en": "Migration in figures, from the world to Cameroon"
+  },
+  "summary": {
+    "fr": "Tableau de bord hors ligne sur les migrations, de la planète au Cameroun.",
+    "en": "Offline dashboard on migration, from the world to Cameroon."
+  },
+  "description": {
+    "fr": [
+      "Comment lire et vérifier des statistiques sur les migrations ? Le tableau de bord distingue stocks, flux et taux et parcourt six questions : la planète, les études, la fuite, le Cameroun, les routes dangereuses et la fuite des cerveaux.",
+      "Les chiffres viennent d'organismes cités (ONU, UNESCO, HCR, OIM, OCDE, OMS). Chaque page propose une présentation, un planisphère et un globe."
+    ],
+    "en": [
+      "How should migration statistics be read and checked? The dashboard separates stocks, flows and rates and works through six questions: the world, studying abroad, fleeing, Cameroon, dangerous routes and the brain drain.",
+      "Figures come from cited organisations (UN, UNESCO, UNHCR, IOM, OECD, WHO). Each page offers a presentation, a flat world map and a globe."
+    ]
+  },
+  "methods": [
+    "Stocks, flows and rates",
+    "Thematic mapping"
+  ],
+  "tools": [
+    "R",
+    "JavaScript"
+  ],
+  "date": "2026",
+  "authors": [
+    "YOUMBI BILLONG Joël"
+  ],
+  "role": {
+    "fr": "Auteur unique.",
+    "en": "Sole author."
+  },
+  "languages": {
+    "report": [],
+    "app": [
+      "fr"
+    ]
+  },
+  "links": {
+    "repo": "https://github.com/youms77/cameroon-migration",
+    "demo": "https://youms77.github.io/cameroon-migration/",
+    "report_fr": null,
+    "report_en": null
+  },
+  "cover": null,
+  "status": "finished"
+}

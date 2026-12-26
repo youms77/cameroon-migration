@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morts et disparus sur les routes – Migrations</title>
+<!-- Page 1.5 « Morts et disparus sur les routes » en 3 écrans (socle v2) : Présentation · Planisphère · Globe.
+     Données : OIM, Missing Migrants Project (donnees/routes.js, écrit par scripts/routes/04_export_dashboard.R).
+     Sobriété : pas de flèches (ce ne sont pas des flux), pas de rouge, pas de rotation, pas de son. -->
+<link rel="stylesheet" href="commun/theme.css">
+<script src="commun/socle.js"></script>
+<style>
+  :root { --pt: var(--b6); }
+  :root[data-theme="sombre"] { --pt: var(--b3); }
+  .lecteur-bloc .bornes { display: flex; justify-content: space-between; font-size: 16px; color: var(--encre-3); }
+  .sur-planisphere .p-fleches { display: none; }
+  .p-gauche .defile { margin-top: 8px; }
+  .p-gauche select { width: 100%; margin: 4px 0 2px; }
+  .p-gauche .periode { font-size: 16px; color: var(--encre-2); margin: 6px 0 0; }
+  .p-gauche .periode b { color: var(--encre); }
+  .ligne-route { background: linear-gradient(90deg, var(--accent-voile) var(--p, 0%), transparent var(--p, 0%)); }
+  .rang-bascules { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; align-items: flex-start; }
+  .tuile .lib .detail { display: block; font-size: 16px; color: var(--encre-2); margin-top: 4px; }
+  .graphe-cle .zone .ligne-barre { cursor: default; }
+  .graphe-cle .zone .ligne-barre:hover rect { fill: var(--b6); }
+  .graphe-cle .zone text.nom { fill: var(--encre); font-size: 16px; }
+  .graphe-cle .zone text.val { fill: var(--encre); font-size: 16px; font-weight: 650; }
+  #legende-globe .pastilles { display: flex; align-items: flex-end; gap: 16px; margin: 2px 0 4px; }
+  #legende-globe .pastilles span { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; font-size: 16px; color: var(--encre-3); }
+  #legende-globe .pastilles i { display: block; border-radius: 50%; background: var(--pt); }
+</style>
+</head>
+<body>
+
+<!-- ============ Écran 1 : Présentation ============ -->
+<section class="ecran" data-ecran="presentation">
+  <div class="presentation">
+    <figure class="illustration" id="illustration"></figure>
+    <div class="texte-presentation">
+      <div class="surtitre">Page 5 · Morts et disparus sur les routes</div>
+      <h1>Morts et disparus sur les routes</h1>
+      <div class="description">
+        <p>Depuis 2014, l'OIM recense les personnes <b>mortes ou disparues</b> pendant leur migration : en mer, dans le désert, aux frontières.</p>
+        <p>Chaque incident est un point sur la carte. Ces chiffres sont des minimums : beaucoup de décès ne sont jamais signalés.</p>
+        <p>Le planisphère montre où, le globe montre la densité par zone.</p>
+      </div>
+      <div class="notion"><div class="titre">La notion</div>
+        Un <b>semis de points</b> : chaque point est un incident, à des coordonnées approximatives (souvent en mer). La densité additionne les personnes par zone.
+        <b>Sous-dénombrement</b> : l'OIM le dit, « all figures remain undercounts ». Le Sahara est sous-représenté ; la baisse de 2025 est à lire avec prudence.</div>
+      <div class="bas-presentation">
+        <div class="tuiles" id="tuiles"></div>
+        <div class="graphe-cle">
+          <h3>Personnes mortes ou disparues par route, 2014-2025</h3>
+          <div class="sous" id="graphe-sous"></div>
+          <div class="zone" id="graphe"></div>
+        </div>
+      </div>
+      <div class="suite"><button class="bouton" data-aller="planisphere">Voir le planisphère →</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Écran 2 : Planisphère ============ -->
+<section class="ecran" data-ecran="planisphere">
+  <div class="scene" id="carte"></div>
+  <aside class="panneau p-gauche" style="width:360px">
+    <h1>Où ?</h1>
+    <p class="sous-titre">Un point = un incident. Choisissez une route pour zoomer et ouvrir sa fiche.</p>
+    <select class="bouton" id="an-carte" aria-label="Année"></select>
+    <div class="periode" id="periode-carte"></div>
+    <div class="defile" id="liste"></div>
+  </aside>
+</section>
+
+<!-- ============ Écran 3 : Globe ============ -->
+<section class="ecran" data-ecran="globe">
+  <div class="scene" id="scene"></div>
+  <aside class="panneau p-gauche" style="width:360px">
+    <h1>Le globe</h1>
+    <div class="rang-bascules">
+      <div class="bascule" id="b-vue-couche" role="group" aria-label="Affichage">
+        <button data-v="points" class="actif">Points</button><button data-v="densite">Densité</button>
+      </div>
+    </div>
+    <div id="lecteur"></div>
+    <div class="periode" id="periode-globe"></div>
+  </aside>
+  <div class="panneau p-legende" id="legende-globe"></div>
+</section>
+
+<script src="lib/d3.v7.9.0.min.js"></script>
+<script src="lib/globe.gl.2.45.3.min.js"></script>
+<script src="donnees/monde.js"></script>
+<script src="donnees/pays.js"></script>
+<script src="donnees/routes.js"></script>
+<script src="donnees/illustrations.js" onerror="window.ILLUSTRATIONS = {}"></script>
+<script>
+(() => {
+  const D = window.DONNEES_ROUTES, P = window.PAYS_BASE, F = MIG.fmt, A = D.annees, NA = A.length;
+  MIG.page({ id: 'routes', fiche: true, outils: false });
+  MIG.source(D.meta);
+  MIG.illustration(document.getElementById('illustration'), 'routes');
+
+  // ---- Calculs sur une période p = [première année, dernière année] ----------------------------
+  const TOUT = [A[0], A[NA - 1]];
+  const somme = (a, p) => a.reduce((s, v, k) => A[k] >= p[0] && A[k] <= p[1] ? s + v : s, 0);
+  const tot = (s, p) => { const m = somme(s.morts, p), d = somme(s.disp, p); return { inc: somme(s.inc, p), m, d, n: m + d }; };
+  const parAn = s => s.morts.map((m, k) => m + s.disp[k]);
+  const ZERO = { inc: Array(NA).fill(0), morts: Array(NA).fill(0), disp: Array(NA).fill(0) };
+  const seriePays = iso => D.pays[iso] || (MIG.CEMAC.includes(iso) ? ZERO : null);
+  const txtP = p => p[0] === p[1] ? `${p[0]}` : `${p[0]} → ${p[1]}`;
+  const plur = (n, s, pl) => `${F.n0(n)} ${n > 1 ? (pl || s + 's') : s}`;
+  const pct = v => v == null ? '—' : (v > 0 && v < 0.1 ? '< 0,1 %' : F.pct(v));
+  const NON_RENS = D.routes.findIndex(r => r.sans_zone);
+  const ATL = D.routes.findIndex(r => r.nom === 'Atlantique vers les Canaries');
+  const C = D.choc;
+
+  const NOTE_MIN = 'Ces chiffres sont des <b>minimums</b> : seuls les décès signalés à l\'OIM sont comptés. Les « disparus » sont présumés morts, sans confirmation.';
+  const SAHARA = 'Le Sahara est <b>sous-représenté</b> dans ces données : les décès y sont plus difficiles à recenser.';
+
+  // Points : colonnes parallèles → objets (une seule fois). « bulle » = texte de survol, sans aucune description libre.
+  const Q = D.points;
+  const PTS = Q.lat.map((lat, k) => {
+    const m = Q.m[k], d = Q.d[k], r = Q.r[k];
+    return { lat, lng: Q.lng[k], an: Q.an[k], r, m, d, n: m + d, valeur: m + d,
+             bulle: `<b>${D.routes[r].nom}</b><br>${Q.an[k]} · ${plur(m, 'mort')} · ${plur(d, 'disparu')}` };
+  });
+
+  // ---- Écran 1 : tuiles et graphique clé ----------------------------------------------------------
+  const co = D.cameroun_origine, cemacInc = D.cemac.reduce((s, x) => s + x.incidents, 0);
+  const atl = D.routes[ATL];
+  document.getElementById('tuiles').innerHTML = [
+    { val: F.n0(C.total_2014_2025), lib: `personnes mortes ou disparues, ${A[0]}-${A[NA - 1]}`, src: 'OIM', cls: 'principale' },
+    { val: F.n0(C.total_2025), lib: 'en 2025', src: 'OIM' },
+    { val: F.n0(atl.morts[NA - 1] + atl.disp[NA - 1]), lib: 'en 2025 sur la route atlantique vers les Canaries', src: 'OIM' },
+    { val: F.n0(cemacInc) + '<small>incidents</small>', cls: 'cemac', src: 'OIM',
+      lib: `en CEMAC<span class="detail">${F.n0(co.incidents)} citent des Camerounais (listes d'origine mélangées)</span>` }
+  ].map(t => `<div class="tuile ${t.cls || ''}"><div class="val">${t.val}</div><div class="lib">${t.lib}</div><div class="src">${t.src}, ${A[0]}-${A[NA - 1]}</div></div>`).join('');
+
+  const bulleFlot = document.createElement('div');
+  bulleFlot.className = 'bulle bulle-flottante'; document.body.appendChild(bulleFlot);
+
+  function graphe() {
+    const el = document.getElementById('graphe');
+    if (el.clientWidth < 300) { setTimeout(graphe, 80); return; }   // mise en page pas encore finie
+    el.innerHTML = '';
+    const nommees = D.routes.map(r => ({ nom: r.nom, n: tot(r, TOUT).n, i: D.routes.indexOf(r) })).filter(x => x.i !== NON_RENS).sort((a, b) => b.n - a.n);
+    const top = nommees.slice(0, 8), sans = tot(D.routes[NON_RENS], TOUT).n;
+    document.getElementById('graphe-sous').textContent =
+      `Les 8 premières routes sur ${nommees.length} · ${F.n0(sans)} personnes sans route indiquée`;
+    const w = el.clientWidth, h = el.clientHeight, m = { t: 2, r: 58, b: 2, l: 262 };
+    const x = d3.scaleLinear().domain([0, top[0].n]).range([0, w - m.l - m.r]);
+    const y = d3.scaleBand().domain(top.map(d => d.nom)).range([m.t, h - m.b]).padding(0.22);
+    const svg = d3.select(el).append('svg').attr('class', 'graphe').attr('viewBox', `0 0 ${w} ${h}`);
+    const g = svg.selectAll('g').data(top).join('g').attr('class', 'ligne-barre');
+    g.append('text').attr('class', 'nom').attr('x', m.l - 10).attr('y', d => y(d.nom) + y.bandwidth() / 2).attr('dy', '0.35em').attr('text-anchor', 'end').text(d => d.nom);
+    g.append('rect').attr('x', m.l).attr('y', d => y(d.nom)).attr('height', y.bandwidth()).attr('width', d => x(d.n)).attr('rx', 3).attr('fill', 'var(--b5)');
+    g.append('text').attr('class', 'val').attr('x', d => m.l + x(d.n) + 8).attr('y', d => y(d.nom) + y.bandwidth() / 2).attr('dy', '0.35em').text(d => F.n0(d.n));
+    g.on('mousemove', (ev, d) => {
+      const r = D.routes[d.i], t = tot(r, TOUT);
+      bulleFlot.innerHTML = `<b>${d.nom}</b><br>${plur(t.m, 'morte')} · ${plur(t.d, 'disparue')}<br><span class="discret">${plur(t.inc, 'incident')}</span>`;
+      bulleFlot.classList.add('visible');
+      bulleFlot.style.left = Math.min(ev.clientX + 16, innerWidth - bulleFlot.offsetWidth - 12) + 'px';
+      bulleFlot.style.top = Math.min(ev.clientY + 14, innerHeight - bulleFlot.offsetHeight - 12) + 'px';
+    }).on('mouseleave', () => bulleFlot.classList.remove('visible'));
+  }
+
+  // ---- Fiches (route et pays) --------------------------------------------------------------------------
+  let routeSel = null, perFiche = TOUT, carte = null, g = null;
+  function ficheRoute(i, p) {
+    const r = D.routes[i], t = tot(r, p), T = tot(D.monde, p);
+    const nommees = D.routes.map((x, k) => ({ k, n: tot(x, p).n })).filter(x => x.k !== NON_RENS && x.n > 0);
+    const rang = 1 + nommees.filter(x => x.n > t.n).length;
+    MIG.fiche.ouvrir({
+      iso: '---', titre: r.nom, lieu: `Route migratoire · ${txtP(p)}`,
+      kpis: [{ lib: 'Mortes ou disparues', val: F.n0(t.n), principal: true }, { lib: 'Incidents', val: F.n0(t.inc) },
+             { lib: 'Mortes', val: F.n0(t.m), det: 'corps retrouvés' }, { lib: 'Disparues', val: F.n0(t.d), det: 'présumées mortes' }],
+      kpisDeux: true,
+      rang: (i === NON_RENS ? 'Incidents pour lesquels le fichier ne donne pas de route.' :
+             t.n ? `Rang : <b>${F.rang(rang)}</b> sur ${nommees.length} routes · ` : 'Aucun incident enregistré sur cette période. ') +
+            (t.n && T.n ? `<b>${pct(100 * t.n / T.n)}</b> du total (${txtP(p)})` : ''),
+      serie: { titre: `Par an, ${A[0]}-${A[NA - 1]}`, x: A, y: parAn(r), fmt: F.n0 },
+      note: NOTE_MIN + (r.nom === 'Traversée du Sahara' ? '<br>' + SAHARA : '')
+    });
+  }
+  function fichePays(iso, p) {
+    const s = seriePays(iso), t = tot(s, p), T = tot(D.monde, p);
+    const avec = Object.keys(D.pays).filter(j => P[j]);
+    const rang = 1 + avec.filter(j => tot(D.pays[j], p).n > t.n).length;
+    const moy = MIG.CEMAC.reduce((a, j) => a + (seriePays(j) ? tot(seriePays(j), p).n : 0), 0) / MIG.CEMAC.length;
+    const c = tot(D.cameroun_origine, p);
+    MIG.fiche.ouvrir({
+      iso, lieu: `Lieu de l'incident · ${txtP(p)}`,
+      kpis: [{ lib: 'Mortes ou disparues', val: F.n0(t.n), principal: true }, { lib: 'Incidents', val: F.n0(t.inc) },
+             { lib: 'Mortes', val: F.n0(t.m) }, { lib: 'Disparues', val: F.n0(t.d) }],
+      kpisDeux: true,
+      rang: t.n ? `Rang : <b>${F.rang(rang)}</b> sur ${avec.length} pays où des incidents sont enregistrés · <b>${pct(100 * t.n / T.n)}</b> du total`
+                : 'Aucun incident enregistré par l\'OIM sur cette période (ce n\'est pas une preuve d\'absence).',
+      comparaison: { titre: 'Personnes mortes ou disparues', fmt: F.n0, lignes: [
+        { lib: MIG.nom(iso), valeur: t.n, type: 'pays' }, { lib: 'Moyenne CEMAC', valeur: moy, type: 'cemac' }] },
+      serie: { titre: `Par an, ${A[0]}-${A[NA - 1]}`, x: A, y: parAn(s), fmt: F.n0 },
+      sections: iso === 'CMR' ? [{ titre: 'Personnes originaires du Cameroun', html:
+        `<b>${plur(c.inc, 'incident')}</b> citent le Cameroun parmi les pays d'origine (${F.n0(c.n)} personnes dans ces incidents).
+         Les listes d'origine sont parfois mélangées : c'est une borne haute.` }] : [],
+      note: NOTE_MIN
+    });
+  }
+  const cliquablePays = iso => !!seriePays(iso) && !!P[iso];
+  const bullePays = (iso, p) => {
+    const s = seriePays(iso);
+    return `<b>${MIG.nom(iso)}</b><br>` + (!s ? '<span class="discret">aucun incident enregistré</span>'
+      : `<span class="v">${plur(tot(s, p).n, 'personne')}</span> <span class="discret">(${txtP(p)})</span><br><span class="clic">Cliquer pour la fiche →</span>`);
+  };
+  const nulle = MIG.echelle([]);   // pays neutres : une seule classe, aucune valeur
+
+  // ---- Écran 2 : planisphère -----------------------------------------------------------------------------------
+  let anCarte = null;                                   // null = toute la période
+  const perCarte = () => anCarte ? [anCarte, anCarte] : TOUT;
+  function pointsCarte() {
+    const p = perCarte();
+    carte.points(PTS.filter(q => q.an >= p[0] && q.an <= p[1] && (routeSel == null || q.r === routeSel)),
+      { rayon: v => 2 + 0.5 * Math.sqrt(v), couleur: 'var(--pt)', opacite: 0.55 });
+  }
+  function zoomerCarte(lat, lng, k) {
+    // Zoom relatif à l'état actuel, sans attendre : on place le curseur fictif de la molette de sorte que
+    // le point (lat, lng) arrive au centre de la carte (le point ancré par d3.zoom reste fixe à l'écran).
+    const svg = carte.svg.node(), r = svg.getBoundingClientRect(), T0 = d3.zoomTransform(svg);
+    const s0 = T0.apply(carte.projection([lng, lat])), kr = k / T0.k;
+    if (Math.abs(kr - 1) < 0.01) return;
+    const px = (r.width / 2 - kr * s0[0]) / (1 - kr), py = (r.height / 2 - kr * s0[1]) / (1 - kr);
+    svg.dispatchEvent(new WheelEvent('wheel', { deltaY: -Math.log2(kr) / 0.002, clientX: r.left + px, clientY: r.top + py, bubbles: true, cancelable: true }));
+  }
+  function listeRoutes() {
+    const p = perCarte();
+    const T = tot(D.monde, p);
+    document.getElementById('periode-carte').innerHTML = `<b>${F.n0(T.n)}</b> personnes · ${plur(T.inc, 'incident')}`;
+    const rts = D.routes.map((r, i) => ({ r, i, t: tot(r, p) })).filter(x => x.t.n > 0);
+    const max = Math.max(1, ...rts.map(x => x.t.n));
+    rts.sort((a, b) => (a.i === NON_RENS) - (b.i === NON_RENS) || b.t.n - a.t.n);
+    document.getElementById('liste').innerHTML =
+      `<div class="ligne-pays ligne-route" data-r="-1"><span>Toutes les routes</span><span class="v">${F.n0(T.n)}</span></div>` +
+      rts.map(x => `<div class="ligne-pays ligne-route" data-r="${x.i}" style="--p:${(100 * x.t.n / max).toFixed(1)}%"><span>${x.r.nom}</span><span class="v">${F.n0(x.t.n)}</span></div>`).join('');
+    document.querySelectorAll('#liste [data-r]').forEach(l => l.onclick = () => {
+      const i = +l.dataset.r; if (i < 0 || i === routeSel) MIG.fiche.fermer(); else choisirRoute(i);
+    });
+    marquer();
+  }
+  const marquer = () => document.querySelectorAll('#liste [data-r]').forEach(l =>
+    l.classList.toggle('actif', routeSel == null ? l.dataset.r === '-1' : +l.dataset.r === routeSel));
+  function choisirRoute(i) {
+    carte.liberer(); routeSel = i; perFiche = perCarte();
+    const r = D.routes[i];
+    pointsCarte(); listeRoutes();
+    if (!r.sans_zone) zoomerCarte(r.lat, r.lng, Math.min(6, Math.max(1.8, 2.2 / r.alt)));
+    ficheRoute(i, perFiche);
+  }
+  function initCarte() {
+    const sel = document.getElementById('an-carte');
+    sel.innerHTML = `<option value="">${A[0]} → ${A[NA - 1]} (toutes les années)</option>` + A.map(a => `<option value="${a}">${a}</option>`).join('');
+    sel.onchange = () => {
+      anCarte = sel.value ? +sel.value : null;
+      pointsCarte(); listeRoutes();
+      if (routeSel != null) ficheRoute(routeSel, perCarte());
+    };
+    carte = MIG.planisphere(document.getElementById('carte'), {
+      valeur: () => null, echelle: nulle, bascule: false, unite: 'personnes',
+      cliquable: cliquablePays, bulle: iso => bullePays(iso, perCarte()),
+      surClic: iso => { routeSel = null; pointsCarte(); listeRoutes(); perFiche = perCarte(); carte.choisir(iso, {}); fichePays(iso, perFiche); }
+    });
+    pointsCarte(); listeRoutes();
+    zoomerCarte(24, 18, 2);   // vue de départ : Afrique du Nord et Méditerranée, là où sont la plupart des incidents
+  }
+  MIG.fiche.surFermer(() => { if (routeSel != null) { routeSel = null; if (carte) { pointsCarte(); listeRoutes(); } } });
+
+  // ---- Écran 3 : globe -------------------------------------------------------------------------------------------------
+  let anGlobe = A[NA - 1], vue = 'points';
+  const perGlobe = () => [A[0], anGlobe];
+  const hexEch = MIG.echelle([10, 50, 100, 250, 500, 1000], { fmt: F.n0 });
+  function couchesGlobe() {
+    const pts = PTS.filter(q => q.an <= anGlobe), monde = g.monde;
+    if (vue === 'points') {
+      monde.hexBinPointsData([]);
+      const col = MIG.rgba(MIG.theme === 'clair' ? MIG.css('--b6') : MIG.css('--b3'), 0.78);
+      monde.pointsMerge(true).pointsData(pts).pointLat('lat').pointLng('lng').pointAltitude(0.012)
+        .pointRadius(q => 0.18 + 0.03 * Math.sqrt(q.n)).pointColor(() => col).pointResolution(8);
+    } else {
+      monde.pointsData([]);
+      monde.hexBinPointsData(pts).hexBinPointLat('lat').hexBinPointLng('lng').hexBinPointWeight('n')
+        .hexBinResolution(3).hexMargin(0.15).hexBinMerge(false)
+        .hexTopColor(h => hexEch.couleur(h.sumWeight)).hexSideColor(h => hexEch.couleur(h.sumWeight))
+        .hexAltitude(h => 0.008 + 0.0017 * Math.sqrt(h.sumWeight))
+        .hexLabel(h => `<div class="bulle"><b>${plur(h.sumWeight, 'personne')}</b><br>${plur(h.points.length, 'incident')} dans cette zone</div>`);
+    }
+  }
+  function legendeGlobe() {
+    const el = document.getElementById('legende-globe'), cemac = { html: '<span class="puce" style="border:2px solid var(--cemac)"></span>contour CEMAC' };
+    if (vue === 'densite') {
+      hexEch.legende(el, `Personnes par hexagone (≈ 12 000 km²), ${txtP(perGlobe())}`, [cemac]);
+    } else {
+      const d = n => (2 * (0.18 + 0.03 * Math.sqrt(n)) * 7.8).toFixed(0);
+      el.classList.add('legende');
+      el.innerHTML = `<div class="titre">Un point = un incident, ${txtP(perGlobe())}</div>
+        <div class="pastilles">${[1, 100, 1000].map(n => `<span><i style="width:${d(n)}px;height:${d(n)}px"></i>${F.n0(n)}</span>`).join('')}
+        <span style="flex-direction:row;gap:6px;align-self:center">personnes (taille ∝ racine)</span></div>
+        <div class="note">${cemac.html}</div>`;
+    }
+  }
+  function panneauGlobe() {
+    const T = tot(D.monde, perGlobe());
+    document.getElementById('periode-globe').innerHTML = `<b>${F.n0(T.n)}</b> personnes · ${plur(T.inc, 'incident')}`;
+  }
+  function initGlobe() {
+    g = MIG.globe(document.getElementById('scene'), {
+      valeur: () => null, echelle: nulle, relief: false, anneauxCemac: false,
+      cliquable: cliquablePays, bulle: iso => bullePays(iso, perGlobe()),
+      vue: { lat: 18, lng: 18, altitude: 1.95 },
+      surClic: iso => { perFiche = perGlobe(); g.choisir(iso, { altitude: 1.5 }); fichePays(iso, perFiche); }
+    });
+    g.rotation(false);
+    g.monde.pointsTransitionDuration(0).hexTransitionDuration(0);
+    document.querySelectorAll('#b-vue-couche button').forEach(b => b.onclick = () => {
+      vue = b.dataset.v; document.querySelectorAll('#b-vue-couche button').forEach(x => x.classList.toggle('actif', x === b));
+      couchesGlobe(); legendeGlobe();
+    });
+    MIG.surTheme(() => { if (g) { couchesGlobe(); legendeGlobe(); } });
+    MIG.lecteur(document.getElementById('lecteur'), A, a => { anGlobe = a; couchesGlobe(); legendeGlobe(); panneauGlobe(); },
+      { depart: A[NA - 1], intervalle: 1200 });
+  }
+
+  MIG.ecrans([
+    { id: 'presentation', titre: 'Présentation', init: () => { graphe(); addEventListener('resize', graphe); } },
+    { id: 'planisphere', titre: 'Planisphère', init: initCarte },
+    { id: 'globe', titre: 'Globe', init: initGlobe }
+  ]);
+})();
+</script>
+</body>
+</html>

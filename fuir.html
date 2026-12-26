@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fuir la guerre – Migrations</title>
+<!-- Page 1.3 « Fuir la guerre » en 3 écrans : Présentation · Planisphère · Globe (modèle : _modele.html).
+     Données : dashboard/donnees/fuir.js, produit par scripts/fuir/04_export_dashboard.R (HCR, fin d'année). -->
+<link rel="stylesheet" href="commun/theme.css">
+<script src="commun/socle.js"></script>
+<style>
+  .choix.compact { gap: 5px; margin: 6px 0 10px; }
+  .choix.compact button { padding: 6px 12px; line-height: 1.3; }
+  .choix.compact button b { font-size: 16px; }
+  .graphe-cle .cle { display: flex; gap: 14px; flex-wrap: wrap; font-size: 16px; color: var(--encre-2); }
+  .graphe-cle .cle span { display: inline-flex; align-items: center; gap: 6px; }
+  .graphe-cle .cle i { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+  .graphe-cle .c1 { background: var(--b6); }
+  .graphe-cle .c2 { background: var(--b3); }
+  .graphe-cle text { font-size: 16px; }
+  .graphe-cle rect.b1 { fill: var(--b6); }
+  .graphe-cle rect.b2 { fill: var(--b3); }
+  .note-2026 { font-size: 17px; color: var(--encre-2); border-left: 4px solid var(--depart); padding: 2px 0 2px 12px; max-width: 110ch; }
+  /* Bornes du lecteur : la règle du socle ne les atteint pas (demande au chef d'orchestre) */
+  #lecteur .bornes { display: flex; justify-content: space-between; font-size: 16px; color: var(--encre-3); }
+  .kpis.deux .kpi.principal { grid-column: 1 / -1; }
+</style>
+</head>
+<body>
+
+<!-- ============ Écran 1 : Présentation ============ -->
+<section class="ecran" data-ecran="presentation">
+  <div class="presentation">
+    <figure class="illustration" id="illustration"></figure>
+    <div class="texte-presentation">
+      <div class="surtitre">Page 3 · Fuir la guerre</div>
+      <h1>Où vivent ceux qui ont fui ?</h1>
+      <div class="description">
+        <p>Un <b>réfugié</b> a franchi une frontière et reçu une protection ; un <b>demandeur d'asile</b> attend la décision ; un <b>déplacé interne</b> a fui mais reste dans son pays.</p>
+        <p>Les données viennent du HCR. Le planisphère montre d'où viennent et où vont les réfugiés ; le globe compare les pays pour 1 000 habitants.</p>
+      </div>
+      <div class="notion"><div class="titre">La notion</div>Pourquoi <span id="notion-choc"></span> millions n'est pas la somme des colonnes : le total combine des sources différentes (HCR, IDMC, UNRWA).</div>
+      <div class="bas-presentation">
+        <div class="tuiles" id="tuiles"></div>
+        <div class="graphe-cle">
+          <h3>La distance compte</h3>
+          <div class="sous" id="graphe-sous"></div>
+          <div class="cle" id="graphe-cle"></div>
+          <div class="zone" id="graphe"></div>
+        </div>
+      </div>
+      <div class="note-2026" id="actu"></div>
+      <div class="suite"><button class="bouton" data-aller="planisphere">Voir le planisphère →</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Écran 2 : Planisphère ============ -->
+<section class="ecran" data-ecran="planisphere">
+  <div class="scene" id="carte"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>D'où viennent-ils, où vont-ils ?</h1>
+    <p class="sous-titre">Cliquez sur un pays : flèches vert d'eau depuis ses 10 premières origines, rouges vers ses 10 premiers pays d'asile (fin 2025).</p>
+  </aside>
+</section>
+
+<!-- ============ Écran 3 : Globe ============ -->
+<section class="ecran" data-ecran="globe">
+  <div class="scene" id="scene"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>Le globe</h1>
+    <div class="choix compact" id="choix">
+      <button data-ind="taux" class="actif"><b>Pour 1 000 habitants</b>réfugiés accueillis</button>
+      <button data-ind="acc"><b>Réfugiés accueillis</b>nombre de personnes</button>
+      <button data-ind="org"><b>Réfugiés originaires</b>nombre de personnes</button>
+    </div>
+    <div id="lecteur"></div>
+  </aside>
+  <div class="panneau p-legende" id="legende-globe"></div>
+</section>
+
+<script src="lib/d3.v7.9.0.min.js"></script>
+<script src="lib/globe.gl.2.45.3.min.js"></script>
+<script src="donnees/monde.js"></script>
+<script src="donnees/pays.js"></script>
+<script src="donnees/fuir.js"></script>
+<script src="donnees/illustrations.js" onerror="window.ILLUSTRATIONS = {}"></script>
+<script>
+(() => {
+  const D = window.DONNEES_FUIR, P = window.PAYS_BASE, POP = window.POP, C = window.CENTRES, F = MIG.fmt;
+  MIG.page({ id: 'fuir', fiche: true, outils: true });
+  MIG.source([D.meta, Object.assign({}, D.meta_rapport, { date_telechargement: null })], 'Population : Banque mondiale');
+  MIG.illustration(document.getElementById('illustration'), 'fuir');
+
+  const A25 = D.annees[D.annees.length - 1];
+  const nom = i => D.noms_hors[i] || MIG.nom(i);
+  const ix = a => a - D.serie_annees[0];
+  const ia = (a) => D.annees.indexOf(a);
+  const sv = (i, k, a) => D.pays[i] ? D.pays[i][k][ix(a)] : null;           // a, d, i, o, od, t
+  const rg = (i, k, a) => D.pays[i] ? D.pays[i][k][ia(a)] : null;           // rt, ra, ro
+  const vide = v => v == null;
+  const rapp = 'Global Trends 2025';
+
+  // ---- Écran 1 : tuiles, note 2026, histogramme ----
+  document.getElementById('notion-choc').textContent = F.n1(D.choc.deplaces).replace(/ /g, ' ');
+  document.getElementById('tuiles').innerHTML = [
+    { val: F.n1(D.choc.deplaces) + '<small>M</small>', lib: 'de personnes déplacées de force fin 2025', src: `${rapp}, p. ${D.choc.page}`, cls: 'principale' },
+    { val: '1 sur ' + D.choc.une_sur, lib: 'personnes déplacées de force. Première baisse en dix ans', src: `${rapp}, p. ${D.choc.page_une_sur}` },
+    { val: D.voisins.part + ' %', lib: 'des réfugiés vivent dans un pays voisin', src: `${rapp}, p. ${D.voisins.page}` },
+    { val: F.n0(sv('CMR', 'a', A25)), lib: 'réfugiés accueillis au Cameroun fin 2025', src: 'HCR, Refugee Data Finder', cls: 'cemac' }
+  ].map(t => `<div class="tuile ${t.cls || ''}"><div class="val">${t.val}</div><div class="lib">${t.lib}</div><div class="src">${t.src}</div></div>`).join('');
+  document.getElementById('actu').innerHTML =
+    `<b>2026, estimations.</b> Selon le HCR, environ ${D.note2026.liban} million de déplacés internes au Liban (au moment de la rédaction du rapport) ` +
+    `et ${F.n1(D.note2026.iran)} millions de personnes temporairement déplacées en Iran (fin mars 2026). ${rapp}, p. ${D.note2026.page}.`;
+
+  function graphe() {
+    const R = D.distances.resume[A25], K = D.distances.classes[A25], pas = D.distances.pas, PLAFOND = 10000;
+    document.getElementById('graphe-sous').textContent = `Réfugiés selon la distance entre les centres des pays d'origine et d'asile, fin ${A25}`;
+    document.getElementById('graphe-cle').innerHTML =
+      `<span><i class="c1"></i>moins de 1 000 km : <b>${F.pct(R.part_moins_1000, 1)}</b></span><span><i class="c2"></i>plus loin</span><span>médiane : ${F.n0(R.mediane_km)} km</span>`;
+    const nb = PLAFOND / pas + 1;
+    const bins = Array.from({ length: nb }, (_, k) => ({ de: k * pas, v: 0, n: 0 }));
+    K.de.forEach((de, k) => { const b = bins[Math.min(nb - 1, de / pas)]; b.v += K.refugies[k]; b.n += K.liens[k]; });
+    const el = document.getElementById('graphe'), w = el.clientWidth, h = el.clientHeight, m = { t: 6, r: 8, b: 26, l: 8 };
+    const x = d3.scaleBand().domain(bins.map(d => d.de)).range([m.l, w - m.r]).padding(0.1);
+    const y = d3.scaleLinear().domain([0, d3.max(bins, d => d.v) * 1.05]).range([h - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('class', 'graphe').attr('viewBox', `0 0 ${w} ${h}`);
+    svg.append('g').selectAll('rect').data(bins).join('rect').attr('class', d => d.de < 1000 ? 'b1' : 'b2')
+      .attr('x', d => x(d.de)).attr('width', x.bandwidth()).attr('y', d => y(d.v)).attr('height', d => y(0) - y(d.v))
+      .append('title').text(d => `${F.n0(d.de)}–${d.de >= PLAFOND ? 'plus' : F.n0(d.de + pas)} km : ${F.n0(d.v)} réfugiés`);
+    const bord = d => x(d.de) - (x.step() - x.bandwidth()) / 2;
+    svg.append('g').selectAll('text').data(bins.filter(d => d.de % 2000 === 0 && d.de > 0)).join('text')
+      .attr('x', bord).attr('y', h - 6).attr('text-anchor', 'middle').attr('class', 'etiquette-axe').text(d => F.n0(d.de) + (d.de >= PLAFOND ? '+' : ''));
+    svg.append('text').attr('x', m.l).attr('y', h - 6).text('0 km');
+  }
+
+  // ---- Indicateurs communs aux deux cartes ----
+  const ECH_NB = () => MIG.echelle([1e3, 1e4, 5e4, 1e5, 5e5, 1e6],
+    { etiquettes: ['< 1 k', '1–10 k', '10–50 k', '50–100 k', '100–500 k', '500 k–1 M', '≥ 1 M'] });
+  const ECH_TAUX = MIG.echelle([0.1, 1, 5, 10, 25, 50], { fmt: F.n1 });
+  const IND = {
+    taux: { titre: 'Réfugiés accueillis pour 1 000 habitants', k: 't', echelle: ECH_TAUX, fmt: v => F.n1(v) + ' pour 1 000 hab.' },
+    acc:  { titre: 'Réfugiés accueillis', k: 'a', echelle: ECH_NB(), fmt: v => F.n0(v) + ' réfugiés' },
+    org:  { titre: 'Réfugiés originaires du pays', k: 'o', echelle: ECH_NB(), fmt: v => F.n0(v) + ' réfugiés' }
+  };
+  let annee = A25, ind = 'taux';
+  const val = (i, a, cle) => sv(i, IND[cle].k, a);
+  const bulle = (cle, a) => i => {
+    const v = val(i, a, cle);
+    return `<b>${MIG.nom(i)}</b><br>` + (vide(v) ? '<span class="discret">sans donnée</span>' : `<span class="v">${IND[cle].fmt(v)}</span>`) +
+      (cle === 'taux' && !vide(v) ? `<br><span class="discret">${F.n0(sv(i, 'a', a))} réfugiés accueillis</span>` : '') +
+      (D.pays[i] ? '<br><span class="clic">Cliquer pour la fiche →</span>' : '');
+  };
+
+  // Flèches : 10 premières origines (vert d'eau, vers le pays) et 10 premiers pays d'asile (rouge) qui sont sur la carte
+  function fleches(i, a) {
+    const L = (D.liens[i] || {})[a] || {};
+    const ok = x => !!C[x[0]];
+    const txt = (de, vers, v) => `${nom(de)} → ${nom(vers)}<br><b>${F.n0(v)}</b> réfugiés`;
+    return [...(L.o || []).filter(ok).slice(0, 10).map(([j, v]) => ({ de: j, vers: i, valeur: v, sens: 'arrivee', bulle: txt(j, i, v) })),
+            ...(L.a || []).filter(ok).slice(0, 10).map(([j, v]) => ({ de: i, vers: j, valeur: v, sens: 'depart', bulle: txt(i, j, v) }))];
+  }
+  // Fiche légère : 3 chiffres, rang, comparaison CEMAC, listes de pays cliquables
+  function fiche(i, a, surChip) {
+    const L = (D.liens[i] || {})[a] || {}, t = sv(i, 't', a), pop = POP[i] && POP[i][a];
+    const chips = l => (l || []).slice(0, 8).map(([j, v]) => ({ iso: j, nom: D.noms_hors[j], v: F.compact(v), cliquable: !!D.pays[j] && !D.noms_hors[j] }));
+    const r = rg(i, 'rt', a), n = D.effectifs.t[ia(a)];
+    MIG.fiche.ouvrir({
+      iso: i, kpisDeux: true, lieu: [P[i] && P[i].sous_region, `fin ${a}`].filter(Boolean).join(' · '),
+      kpis: [
+        { lib: 'Réfugiés accueillis pour 1 000 habitants', val: F.n1(t), unite: vide(t) ? '' : 'pour 1 000', principal: true,
+          det: vide(t) ? 'sans donnée' : `population ${a} : ${F.compact(pop)}` },
+        { lib: 'Réfugiés accueillis', val: F.n0(sv(i, 'a', a)), det: vide(sv(i, 'a', a)) ? 'sans donnée' : null },
+        { lib: 'Réfugiés originaires du pays', val: F.n0(sv(i, 'o', a)), det: vide(sv(i, 'o', a)) ? 'sans donnée' : null }],
+      rang: vide(r) ? 'Rang pour 1 000 habitants : sans donnée' : `Pour 1 000 habitants : <b>${F.rang(r)}</b> sur ${n} pays`,
+      comparaison: { titre: 'Réfugiés accueillis pour 1 000 habitants', fmt: v => vide(v) ? 'sans donnée' : F.n1(v),
+        lignes: [{ lib: nom(i), valeur: t, type: 'pays' }, { lib: 'Moy. CEMAC', valeur: D.cemac.taux[ix(a)], type: 'cemac' }] },
+      sections: [
+        { titre: `D'où viennent les réfugiés accueillis`, couleur: 'var(--arrivee)', chips: chips(L.o) },
+        { titre: `Où vont les réfugiés originaires`, couleur: 'var(--depart)', chips: chips(L.a) },
+        { titre: 'Moyenne CEMAC', html: '<span class="vide">Taux « poolé » : somme des réfugiés ÷ somme des habitants, pays CEMAC renseignés.</span>' }],
+      surChip
+    });
+  }
+
+  let carte = null, g = null;
+  const choisirCarte = i => { carte.choisir(i, { fleches: fleches(i, A25) }); fiche(i, A25, choisirCarte); };
+  const choisirGlobe = i => {
+    const f = fleches(i, annee);
+    g.choisir(i, { arcs: f.slice(0, 10), focus: f.map(x => x.de === i ? x.vers : x.de) });
+    fiche(i, annee, choisirGlobe);
+  };
+  const legende = () => IND[ind].echelle.legende(document.getElementById('legende-globe'), `${IND[ind].titre}, fin ${annee}`, ['sans', 'cemac', 'departs', 'arrivees']);
+
+  MIG.ecrans([
+    { id: 'presentation', titre: 'Présentation', init: graphe },
+    { id: 'planisphere', titre: 'Planisphère', init: () => {
+        carte = MIG.planisphere(document.getElementById('carte'), {
+          valeur: i => val(i, A25, 'taux'), echelle: ECH_TAUX, titreValeur: `${IND.taux.titre}, fin ${A25}`,
+          fmt: IND.taux.fmt, bulle: bulle('taux', A25), cliquable: i => !!D.pays[i], unite: 'réfugiés', surClic: choisirCarte
+        });
+      } },
+    { id: 'globe', titre: 'Globe', init: () => {
+        g = MIG.globe(document.getElementById('scene'), {
+          valeur: i => val(i, annee, ind), echelle: IND[ind].echelle, fmt: v => IND[ind].fmt(v),
+          bulle: i => bulle(ind, annee)(i), cliquable: i => !!D.pays[i], surClic: choisirGlobe
+        });
+        legende();
+        MIG.surTheme(legende);
+        document.querySelectorAll('#choix button').forEach(b => b.onclick = () => {
+          ind = b.dataset.ind;
+          document.querySelectorAll('#choix button').forEach(x => x.classList.toggle('actif', x === b));
+          g.regler({ echelle: IND[ind].echelle }); legende();
+        });
+        MIG.lecteur(document.getElementById('lecteur'), D.annees, a => {
+          annee = a; g.redessiner(); legende(); if (g.choisi) choisirGlobe(g.choisi);
+        }, { depart: annee });
+      } }
+  ]);
+})();
+</script>
+</body>
+</html>

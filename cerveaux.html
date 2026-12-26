@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La fuite des cerveaux médicaux – Migrations</title>
+<!-- Page 1.6 « cerveaux » en 3 écrans (socle v2) : Présentation · Planisphère · Globe.
+     Données : donnees/cerveaux.js, écrit par scripts/cerveaux/04_export_dashboard.R (OCDE, OMS). -->
+<link rel="stylesheet" href="commun/theme.css">
+<script src="commun/socle.js"></script>
+<style>
+  .texte-presentation { padding: 20px 48px 50px; gap: 10px; }
+  .description { font-size: 19px; line-height: 1.45; }
+  .tuile { padding: 10px 14px 8px; }
+  #source { white-space: normal; line-height: 1.3; padding: 6px 20px 7px; }
+  #legende-globe { max-width: 780px; }
+  #legende-globe .case { min-width: 88px; }
+  .bascule { width: 100%; margin-top: 4px; }
+  .bascule button { flex: 1; }
+  .nr-val { font-size: 20px; font-weight: 650; color: var(--encre-2); }
+  .badge.oms { border-color: var(--depart); color: var(--depart); font-weight: 600; }
+  .fiche-note { font-size: 16px; color: var(--encre-2); line-height: 1.45; margin: 0 0 8px; }
+  .fiche-note b { color: var(--encre); }
+  .ligne-nr { font-size: 16px; color: var(--encre-3); margin-top: 8px; }
+  .graphe-cle .bulle { position: absolute; pointer-events: none; white-space: nowrap; display: none; padding: 4px 10px; z-index: 5; }
+  .graphe-cle .ligne-choc { fill: none; stroke: var(--depart); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+  .graphe-cle .aire-choc { fill: var(--depart); opacity: .13; }
+  .graphe-cle .pt { fill: var(--depart); stroke: var(--panneau-plein); stroke-width: 2; }
+  .graphe-cle .repere { stroke: var(--bord-fort); stroke-dasharray: 3 3; }
+  .graphe-cle .graphe text { font-size: 16px; }
+</style>
+</head>
+<body>
+
+<!-- ============ Écran 1 : Présentation ============ -->
+<section class="ecran" data-ecran="presentation">
+  <div class="presentation">
+    <figure class="illustration" id="illustration"></figure>
+    <div class="texte-presentation">
+      <div class="surtitre">Page 6 · Médecins et infirmiers formés en Afrique</div>
+      <h1>La fuite des cerveaux médicaux</h1>
+      <div class="description">
+        <p>Des médecins et des infirmiers formés en Afrique exercent dans d'autres pays. L'OCDE les compte : pays de formation d'un côté, pays d'exercice de l'autre.</p>
+        <p>L'OMS tient une liste de pays pour lesquels elle recommande des sauvegardes contre le recrutement actif : ce n'est pas une interdiction. Le planisphère montre les flèches d'un pays à l'autre, le globe le nombre de professionnels par pays de formation.</p>
+      </div>
+      <div class="notion"><div class="titre">La notion</div>Un <b>stock</b> de personnes présentes, pas des départs. Des pays <b>ne déclarent pas</b> le pays de formation, et les <b>années diffèrent</b> : on ne peut pas tout additionner.
+        <div class="ligne-nr" id="ligne-nr"></div></div>
+      <div class="bas-presentation">
+        <div class="tuiles" id="tuiles"></div>
+        <div class="graphe-cle">
+          <h3>Infirmiers formés au Cameroun, au Royaume-Uni</h3>
+          <div class="sous">Personnes présentes, 2002-2025</div>
+          <div class="zone" id="graphe"></div>
+        </div>
+      </div>
+      <div class="suite"><button class="bouton" data-aller="planisphere">Voir le planisphère →</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Écran 2 : Planisphère ============ -->
+<section class="ecran" data-ecran="planisphere">
+  <div class="scene" id="carte"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>Où exercent-ils ?</h1>
+    <p class="sous-titre">Cliquez sur un pays africain : flèches rouges vers ses pays d'exercice. Sur un pays de l'OCDE : flèches vert d'eau depuis ses 10 premières origines.</p>
+    <div class="bascule" data-bascule>
+      <button data-prof="PHYS" class="actif">Médecins</button>
+      <button data-prof="MINU">Infirmiers</button>
+    </div>
+  </aside>
+</section>
+
+<!-- ============ Écran 3 : Globe ============ -->
+<section class="ecran" data-ecran="globe">
+  <div class="scene" id="scene"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>Où sont-ils formés ?</h1>
+    <p class="sous-titre">Professionnels formés dans le pays et présents dans la base OCDE. Cliquez sur un pays.</p>
+    <div class="bascule" data-bascule>
+      <button data-prof="PHYS" class="actif">Médecins</button>
+      <button data-prof="MINU">Infirmiers</button>
+    </div>
+  </aside>
+  <div class="panneau p-legende" id="legende-globe"></div>
+</section>
+
+<script src="lib/d3.v7.9.0.min.js"></script>
+<script src="lib/globe.gl.2.45.3.min.js"></script>
+<script src="donnees/monde.js"></script>
+<script src="donnees/pays.js"></script>
+<script src="donnees/cerveaux.js"></script>
+<script src="donnees/illustrations.js" onerror="window.ILLUSTRATIONS = {}"></script>
+<script>
+(() => {
+  const D = window.DONNEES_CERVEAUX, P = window.PAYS_BASE, F = MIG.fmt;
+  MIG.page({ id: 'cerveaux', fiche: true, outils: true });
+  MIG.source([
+    { source: 'OCDE, Health Workforce Migration', edition: 'v. 1.0', date_telechargement: D.meta.date_telechargement, licence: "conditions d'usage OCDE" },
+    { source: 'OMS, base HWF (via DBnomics)', date_telechargement: D.meta_oms.date_telechargement, licence: "conditions d'usage OMS" },
+    { source: 'OMS, liste support and safeguards 2023', date_telechargement: D.meta_liste.date_telechargement, licence: D.meta_liste.licence }
+  ]);
+  MIG.illustration(document.getElementById('illustration'), 'cerveaux');
+
+  const PROF = { PHYS: { pluriel: 'médecins', lib: 'Médecins' }, MINU: { pluriel: 'infirmiers', lib: 'Infirmiers' } };
+  const fmt2 = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format;
+  let prof = 'PHYS', selCarte = null, selGlobe = null, carte = null, g = null;
+
+  // ---- Données dérivées ------------------------------------------------------------
+  const afr = Object.keys(D.origines);
+  const total = i => (D.origines[i] && D.origines[i][prof].t != null) ? D.origines[i][prof].t : null;
+  const dest = e => D.destinations[e];
+  const paires = filtre => D.paires.filter(r => r.p === prof && r.v > 0 && filtre(r)).sort((a, b) => b.v - a.v);
+  const intervalle = x => x.a0 === x.a1 ? `${x.a0}` : `${x.a0}–${x.a1}`;
+  const nonRens = p => D.non_renseignes[p].length;
+
+  // ---- Échelle commune aux deux cartes -----------------------------------------------
+  const ECHELLE = MIG.echelle([1, 10, 50, 200, 1000, 5000],
+    { etiquettes: ['0', '1–9', '10–49', '50–199', '200–999', '1 000–4 999', '≥ 5 000'] });
+  const cliquable = i => (D.origines[i] && total(i) != null) || !!dest(i);
+
+  // Pays d'exercice : « non renseigné » si pas de détail ; « au moins N » si détail limité à 1–3 pays.
+  function lectureDestination(x) {
+    if (x.d === 'non') return { val: '<span class="nr-val">non renseigné</span>', det: 'ce pays ne détaille pas le pays de formation' };
+    if (x.d === 'partiel' && !x.t) return { val: '<span class="nr-val">non renseigné</span>', det: `année ${x.a} · détail limité à ${x.no} pays, aucun africain` };
+    return { val: (x.d === 'partiel' ? 'au moins ' : '') + F.n0(x.t),
+      det: `année ${x.a} · ${x.na} pays africains` + (x.d === 'partiel' ? ` · détail limité à ${x.no} pays : valeur sous-estimée` : '') };
+  }
+  function bulle(i) {
+    const nom = `<b>${MIG.nom(i)}</b>`;
+    if (D.origines[i]) {
+      const o = D.origines[i][prof];
+      if (o.t == null) return `${nom}<br><span class="discret">sans effectif déclaré dans la base OCDE</span>`;
+      return `${nom}<br><span class="v">${F.n0(o.t)}</span> ${PROF[prof].pluriel} formés ici, présents dans ${o.n} pays d'exercice<br><span class="discret">années ${intervalle(o)}</span><br><span class="clic">Cliquer →</span>`;
+    }
+    const d = dest(i);
+    if (d) {
+      const x = d[prof], l = lectureDestination(x);
+      if (x.d === 'non' || (x.d === 'partiel' && !x.t)) return `${nom}<br><span class="discret">non renseigné : ${l.det}</span><br><span class="clic">Cliquer →</span>`;
+      return `${nom}<br><span class="v">${l.val}</span> ${PROF[prof].pluriel} formés en Afrique<br><span class="discret">${l.det}</span><br><span class="clic">Cliquer →</span>`;
+    }
+    return nom;
+  }
+  const texteArc = r => `${MIG.nom(r.o)} → ${MIG.nom(r.e)} : <b>${F.n0(r.v)}</b> ${PROF[prof].pluriel} (${r.a})`;
+  // Flèches : 10 au plus ; rouges vers les pays d'exercice, vert d'eau depuis les origines.
+  function fleches(i) {
+    if (D.origines[i]) return paires(r => r.o === i).slice(0, 10).map(r => ({ de: r.o, vers: r.e, valeur: r.v, sens: 'depart', bulle: texteArc(r) }));
+    return paires(r => r.e === i).slice(0, 10).map(r => ({ de: r.o, vers: r.e, valeur: r.v, sens: 'arrivee', bulle: texteArc(r) }));
+  }
+  const partenaires = i => fleches(i).map(a => a.de === i ? a.vers : a.de);
+
+  // ---- Fiche légère (2 à 4 chiffres, rang, comparaison CEMAC, listes) ---------------------
+  function ficheAfrique(i, surChip) {
+    const o = D.origines[i], c = o[prof], oms = o.oms, gr = D.groupes[prof];
+    const nR = afr.filter(j => D.origines[j][prof].t != null).length;
+    const notes = [];
+    if (o.liste) notes.push(`<b>Liste OMS 2023.</b> Sauvegardes contre le recrutement actif recommandées par l'OMS ; ce n'est pas une interdiction.`);
+    if (oms.nb && oms.nb.k > 2) notes.push(`<b>Prudence.</b> Série OMS irrégulière : de ${F.n0(oms.nb.min)} (${oms.nb.amin}) à ${F.n0(oms.nb.max)} (${oms.nb.amax}) médecins ; cause exacte [à vérifier].`);
+    const l = paires(r => r.o === i).slice(0, 8);
+    MIG.fiche.ouvrir({
+      iso: i, kpisDeux: true, badges: o.liste ? ['Liste OMS de sauvegarde 2023'] : [],
+      lieu: `${P[i].sous_region}${P[i].pop ? ' · ' + F.n1(P[i].pop / 1e6) + " M d'habitants" : ''}`,
+      kpis: [
+        { lib: `${PROF[prof].lib} à l'étranger`, principal: true,
+          val: c.t == null ? '<span class="nr-val">sans donnée</span>' : F.n0(c.t),
+          det: c.t == null ? 'aucune ligne dans la base OCDE' : `dans ${c.n} pays (années ${intervalle(c)})` },
+        { lib: 'Médecins en exercice au pays', val: oms.nb ? F.n0(oms.nb.v) : '<span class="nr-val">sans donnée</span>', det: oms.nb ? `OMS, ${oms.nb.a}` : 'OMS' }],
+      rang: c.r == null ? null : `${PROF[prof].lib} à l'étranger : <b>${F.rang(c.r)}</b> sur ${nR} pays africains`,
+      comparaison: c.tx == null ? null : { titre: `Pour 100 000 habitants`, fmt: fmt2, lignes: [
+        { lib: MIG.nom(i), valeur: c.tx, type: 'pays' },
+        { lib: 'Moy. CEMAC', valeur: gr.cemac, type: 'cemac' },
+        { lib: 'Moy. Afrique', valeur: gr.afrique, type: 'monde' }] },
+      sections: [{ titre: `Où exercent-ils ? (nombre · année)`, couleur: 'var(--depart)', chips: l.map(r => ({ iso: r.e, v: `${F.n0(r.v)} · ${r.a}` })) }],
+      note: notes.map(n => `<div class="fiche-note">${n}</div>`).join('') || null, surChip
+    });
+  }
+  function ficheDestination(e, surChip) {
+    const x = dest(e)[prof], y = dest(e)[prof === 'PHYS' ? 'MINU' : 'PHYS'], nD = Object.values(D.destinations).filter(z => z[prof].d === 'oui').length;
+    const l = lectureDestination(x), nr = x.d === 'non' || (x.d === 'partiel' && !x.t);
+    const top = nr ? [] : paires(r => r.e === e).slice(0, 10);
+    MIG.fiche.ouvrir({
+      iso: e, lieu: "Pays d'exercice de la base OCDE", kpisDeux: false,
+      badges: x.d === 'oui' ? [] : [x.d === 'non' ? 'Non renseigné' : 'Détail partiel'],
+      kpis: [{ lib: `${PROF[prof].lib} formés en Afrique`, principal: true, val: l.val, det: l.det }],
+      rang: x.r != null ? `<b>${F.rang(x.r)}</b> sur ${nD} pays qui détaillent l'origine` : null,
+      sections: [{ titre: 'Premières origines africaines', couleur: 'var(--arrivee)',
+        chips: top.map(r => ({ iso: r.o, v: F.n0(r.v) })), ...(nr ? { chips: undefined, html: '<span class="vide">non renseigné</span>' } : {}) }],
+      note: `<div class="fiche-note">Stock de personnes présentes, pas des arrivées de l'année.</div>`, surChip
+    });
+  }
+
+  // ---- Sélection : une par écran ---------------------------------------------------------------
+  function choisirCarte(i) {
+    selCarte = i;
+    carte.choisir(i, { fleches: fleches(i), focus: partenaires(i) });
+    (D.origines[i] ? ficheAfrique : ficheDestination)(i, choisirCarte);
+  }
+  function choisirGlobe(i) {
+    selGlobe = i;
+    g.choisir(i, { arcs: fleches(i), focus: partenaires(i), altitude: 2.3 });
+    (D.origines[i] ? ficheAfrique : ficheDestination)(i, choisirGlobe);
+    const C = window.CENTRES, pts = [i, ...partenaires(i).slice(0, 4)].filter(j => C[j]);
+    if (pts.length > 1) {   // caméra à mi-chemin entre le pays choisi et ses partenaires
+      const poids = pts.reduce((s, j) => s + (j === i ? 2 : 1), 0), m = k => pts.reduce((s, j) => s + (j === i ? 2 : 1) * C[j][k], 0) / poids;
+      g.monde.pointOfView({ lat: m(1), lng: m(0), altitude: 2.5 }, 1300);
+    }
+  }
+  MIG.fiche.surFermer(() => { selCarte = null; selGlobe = null; });
+
+  // ---- Bascule médecins / infirmiers (les deux écrans partagent le choix) ---------------------
+  function legendeGlobe() {
+    ECHELLE.legende(document.getElementById('legende-globe'), `${PROF[prof].lib} formés dans le pays, présents dans la base OCDE`, ['sans', 'cemac', 'departs', 'arrivees']);
+  }
+  MIG.surTheme(legendeGlobe);
+  document.querySelectorAll('[data-bascule] button').forEach(b => b.onclick = () => {
+    prof = b.dataset.prof;
+    document.querySelectorAll('[data-bascule] button').forEach(x => x.classList.toggle('actif', x.dataset.prof === prof));
+    if (carte) { carte.regler({ unite: PROF[prof].pluriel, titreValeur: `${PROF[prof].lib} formés dans le pays` }); carte.redessiner(); }
+    if (g) { g.redessiner(); legendeGlobe(); }
+    const sel = document.body.classList.contains('sur-globe') ? selGlobe : selCarte;
+    if (sel) (document.body.classList.contains('sur-globe') ? choisirGlobe : choisirCarte)(sel);
+  });
+
+  // ---- Écran 1 : tuiles, ligne « non renseigné », courbe du Royaume-Uni -------------------------
+  const S = D.serie_choc, n = S.valeurs.length - 1, cmr = D.origines.CMR;
+  const nListe = afr.filter(i => D.origines[i].liste).length;
+  document.getElementById('tuiles').innerHTML = [
+    { val: `${S.valeurs[0]} → ${S.valeurs[n]}`, lib: `infirmiers formés au Cameroun, au Royaume-Uni (${S.annees[0]} → ${S.annees[n]})`, src: 'OCDE', cls: 'principale' },
+    { val: F.n0(cmr.PHYS.t), lib: `médecins formés au Cameroun, dans ${cmr.PHYS.n} pays de la base OCDE (${intervalle(cmr.PHYS)})`, src: 'OCDE', cls: 'cemac' },
+    { val: F.n0(cmr.oms.nb.v), lib: `médecins en exercice au Cameroun, ${cmr.oms.nb.a} : série irrégulière, prudence`, src: 'OMS' },
+    { val: F.n0(nListe), lib: `pays africains sur la liste OMS 2023 (${D.n_liste} pays au total)`, src: 'OMS, 2023' }
+  ].map(t => `<div class="tuile ${t.cls || ''}"><div class="val">${t.val}</div><div class="lib">${t.lib}</div><div class="src">${t.src}</div></div>`).join('');
+  document.getElementById('ligne-nr').innerHTML =
+    `Pays qui ne détaillent pas le pays de formation : ${nonRens('PHYS')} (médecins), ${nonRens('MINU')} (infirmiers). Signalés « non renseigné », jamais 0.`;
+
+  function graphe() {
+    const el = document.getElementById('graphe'), w = el.clientWidth, h = el.clientHeight, m = { t: 26, r: 16, b: 26, l: 8 };
+    const data = S.annees.map((a, k) => ({ a, v: S.valeurs[k] }));
+    const x = d3.scaleLinear([S.annees[0], S.annees[n]], [m.l, w - m.r]);
+    const y = d3.scaleLinear([0, 200], [h - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('class', 'graphe').attr('viewBox', `0 0 ${w} ${h}`);
+    svg.append('g').attr('class', 'axe').attr('transform', `translate(0,${h - m.b})`)
+      .call(d3.axisBottom(x).tickValues([2002, 2010, 2020, 2025]).tickFormat(d3.format('d')).tickSizeOuter(0));
+    svg.append('path').attr('class', 'aire-choc').attr('d', d3.area().x(d => x(d.a)).y0(h - m.b).y1(d => y(d.v)).curve(d3.curveMonotoneX)(data));
+    svg.append('path').attr('class', 'ligne-choc').attr('d', d3.line().x(d => x(d.a)).y(d => y(d.v)).curve(d3.curveMonotoneX)(data));
+    const a = data[0], b = data[n];
+    [a, b].forEach(p => svg.append('circle').attr('class', 'pt').attr('cx', x(p.a)).attr('cy', y(p.v)).attr('r', 5.5));
+    svg.append('text').attr('class', 'etiquette').attr('x', x(a.a) + 8).attr('y', y(a.v) - 10).text(a.v);
+    svg.append('text').attr('class', 'etiquette').attr('x', x(b.a) - 8).attr('y', y(b.v) - 2).attr('text-anchor', 'end').text(b.v);
+    const repere = svg.append('line').attr('class', 'repere').attr('y1', m.t).attr('y2', h - m.b).style('display', 'none');
+    const point = svg.append('circle').attr('class', 'pt').attr('r', 6).style('display', 'none');
+    const bu = document.createElement('div'); bu.className = 'bulle'; el.appendChild(bu);
+    const bis = d3.bisector(d => d.a).center;
+    svg.append('rect').attr('x', m.l).attr('y', 0).attr('width', w - m.l - m.r).attr('height', h - m.b).attr('fill', 'transparent')
+      .on('pointermove', ev => {
+        const r = svg.node().getBoundingClientRect(), d = data[bis(data, x.invert((ev.clientX - r.left) * w / r.width))];
+        repere.style('display', null).attr('x1', x(d.a)).attr('x2', x(d.a));
+        point.style('display', null).attr('cx', x(d.a)).attr('cy', y(d.v));
+        bu.style.display = 'block'; bu.innerHTML = `<b>${d.a}</b> : <span class="v">${F.n0(d.v)}</span> infirmiers`;
+        bu.style.left = Math.min(Math.max(0, x(d.a) - 70), w - 190) + 'px'; bu.style.top = Math.max(0, y(d.v) - 44) + 'px';
+      })
+      .on('pointerleave', () => { repere.style('display', 'none'); point.style('display', 'none'); bu.style.display = 'none'; });
+  }
+
+  MIG.ecrans([
+    { id: 'presentation', titre: 'Présentation', init: graphe },
+    { id: 'planisphere', titre: 'Planisphère', init: () => {
+        carte = MIG.planisphere(document.getElementById('carte'), {
+          valeur: total, echelle: ECHELLE, titreValeur: `${PROF[prof].lib} formés dans le pays`, fmt: v => F.n0(v),
+          cliquable, bulle, unite: PROF[prof].pluriel, surClic: choisirCarte
+        });
+      } },
+    { id: 'globe', titre: 'Globe', init: () => {
+        g = MIG.globe(document.getElementById('scene'), {
+          valeur: total, echelle: ECHELLE, cliquable, bulle, surClic: choisirGlobe, vue: { lat: 14, lng: 8, altitude: 2.5 }
+        });
+        legendeGlobe();
+      } }
+  ]);
+})();
+</script>
+</body>
+</html>

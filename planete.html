@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La planète en mouvement – Migrations</title>
+<!-- Page 1.1 « La planète en mouvement » en 3 écrans : Présentation · Planisphère · Globe.
+     Données : donnees/planete.js (écrit par scripts/planete/04_export_dashboard.R). Aucun accès internet requis. -->
+<link rel="stylesheet" href="commun/theme.css">
+<script src="commun/socle.js"></script>
+<style>
+  /* ---- Vue « Qui va où ? » (flux entre régions), derrière le bouton de l'écran 1 ---- */
+  #qui { position: fixed; top: calc(var(--haut-entete) + 16px); left: 16px; right: 16px; bottom: 52px; z-index: 40;
+         background: var(--panneau-plein); border: 1px solid var(--bord); border-radius: 16px; box-shadow: var(--ombre);
+         display: none; flex-direction: column; padding: 16px 22px 12px; }
+  #qui.ouvert { display: flex; }
+  #qui .tete { display: flex; align-items: center; gap: 18px; margin-bottom: 4px; }
+  #qui h2 { margin: 0; font-size: 28px; font-weight: 750; flex: 1; }
+  #qui .tete .bascule button { min-width: 74px; }
+  #qui-fermer { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--bord-fort); background: var(--voile);
+                color: var(--encre); font-size: 22px; cursor: pointer; line-height: 1; }
+  #qui-fermer:hover { border-color: var(--accent); color: var(--accent); }
+  #qui .sous { color: var(--encre-2); font-size: 16px; margin: 0 0 4px; }
+  #qui-graphe { flex: 1; min-height: 0; position: relative; }
+  #qui-graphe svg { display: block; width: 100%; height: 100%; }
+  #qui .pied { font-size: 16px; color: var(--encre-2); line-height: 1.4; border-top: 1px solid var(--bord); padding-top: 8px; }
+  #qui .pied b { color: var(--encre); }
+  #qui-bulle { position: fixed; z-index: 60; pointer-events: none; display: none; max-width: 420px; }
+  .sk-lien { fill: none; stroke: var(--b4); stroke-opacity: .42; transition: stroke-opacity .15s; }
+  .sk-lien.vif { stroke-opacity: .85; }
+  #qui-graphe.survol .sk-lien:not(.vif) { stroke-opacity: .10; }
+  .sk-noeud.gauche rect { fill: var(--depart); }
+  .sk-noeud.droite rect { fill: var(--arrivee); }
+  .sk-noeud text { font-family: var(--police); font-size: 16px; fill: var(--encre); }
+  .sk-noeud text .v { fill: var(--encre-3); }
+  .sk-colonne { font-family: var(--police); font-size: 16px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .sk-colonne.gauche { fill: var(--depart); }
+  .sk-colonne.droite { fill: var(--arrivee); }
+  .tuile.principale .val { font-size: 32px; }   /* « 304 021 813 » doit tenir dans la tuile */
+  .note-fiche { font-size: 16px; color: var(--encre-2); border-left: 3px solid var(--depart); padding: 2px 0 2px 11px; margin-top: 12px; line-height: 1.4; }
+</style>
+</head>
+<body>
+
+<!-- ============ Écran 1 : Présentation ============ -->
+<section class="ecran" data-ecran="presentation">
+  <div class="presentation">
+    <figure class="illustration" id="illustration"></figure>
+    <div class="texte-presentation">
+      <div class="surtitre">Page 1 · Le monde</div>
+      <h1>La planète en mouvement</h1>
+      <div class="description">
+        <p>Un <b>migrant international</b> vit dans un autre pays que celui où il est né (ou dont il a la nationalité). On part pour travailler, étudier, retrouver sa famille ou échapper à un danger.</p>
+        <p>L'ONU les compte à huit dates, de 1990 à 2024. Le planisphère montre où vont les habitants d'un pays ; le globe suit l'évolution dans le temps.</p>
+      </div>
+      <div class="notion"><div class="titre">La notion</div>Un <b>stock</b> compte les personnes à une date, un <b>flux</b> les arrivées d'une année. Ici, ce sont des stocks, et le « migrant » se définit selon les pays par la naissance, la nationalité ou le statut de réfugié.</div>
+      <div class="suite">
+        <button class="bouton" id="b-qui">⇄ Qui va où ? Flux entre régions</button>
+        <button class="bouton" data-aller="planisphere">Voir le planisphère →</button>
+      </div>      <div class="bas-presentation">
+        <div class="tuiles" id="tuiles"></div>
+        <div class="graphe-cle">
+          <h3>Migrants dans le monde, 1990-2024</h3>
+          <div class="sous">Stock au 1er juillet, en millions</div>
+          <div class="zone" id="graphe"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ============ Écran 2 : Planisphère ============ -->
+<section class="ecran" data-ecran="planisphere">
+  <div class="scene" id="carte"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>Où vont-ils ?</h1>
+    <p class="sous-titre">Cliquez sur un pays : flèches rouges vers ses 10 premières destinations, vert d'eau depuis ses 10 premières origines (2024).</p>
+  </aside>
+</section>
+
+<!-- ============ Écran 3 : Globe ============ -->
+<section class="ecran" data-ecran="globe">
+  <div class="scene" id="scene"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>Le globe</h1>
+    <p class="sous-titre">Part des immigrés dans la population. Cliquez sur un pays.</p>
+    <div id="lecteur"></div>
+  </aside>
+  <div class="panneau p-legende" id="legende-globe"></div>
+</section>
+
+<!-- ============ Vue « Qui va où ? » ============ -->
+<section id="qui" aria-label="Qui va où ? Flux entre régions du monde">
+  <div class="tete">
+    <h2>Qui va où ? Les migrants entre grandes régions</h2>
+    <div class="bascule" id="qui-annees"><button data-a="1990">1990</button><button data-a="2024" class="actif">2024</button></div>
+    <button id="qui-fermer" title="Fermer (Échap)">×</button>
+  </div>
+  <p class="sous">À gauche, la région d'origine ; à droite, la région où vivent ces personnes. Passez la souris sur un flux ou une région.</p>
+  <div id="qui-graphe"></div>
+  <div class="pied" id="qui-pied"></div>
+</section>
+<div id="qui-bulle" class="bulle"></div>
+
+<script src="lib/d3.v7.9.0.min.js"></script>
+<script src="lib/d3-sankey.0.12.3.min.js"></script>
+<script src="lib/globe.gl.2.45.3.min.js"></script>
+<script src="donnees/monde.js"></script>
+<script src="donnees/pays.js"></script>
+<script src="donnees/planete.js"></script>
+<script src="donnees/illustrations.js" onerror="window.ILLUSTRATIONS = {}"></script>
+<script>
+(() => {
+  const D = window.DONNEES_PLANETE, P = window.PAYS_BASE, F = MIG.fmt, A = D.annees, K = A.length - 1;
+  MIG.page({ id: 'planete', fiche: true, outils: true });
+  MIG.source(D.meta);
+  MIG.illustration(document.getElementById('illustration'), 'planete');
+
+  // Territoires de l'ONU absents du fond de carte (non dessinés) : leur nom pour les listes.
+  const NOMS_EXTRA = { MYT: 'Mayotte', REU: 'La Réunion', GIB: 'Gibraltar', BES: 'Bonaire, Saint-Eustache et Saba',
+                       GLP: 'Guadeloupe', MTQ: 'Martinique', GUF: 'Guyane française', TKL: 'Tokelau' };
+  const nom = i => NOMS_EXTRA[i] || MIG.nom(i);
+  const surCarte = i => !!D.pays[i] && !!P[i];
+
+  // ---- Écran 1 : tuiles et courbe mondiale ----
+  const m0 = D.monde[0], m1 = D.monde[K];
+  const fois = (m1.total / m0.total).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  document.getElementById('tuiles').innerHTML = [
+    { val: F.n0(m1.total), lib: `migrants en ${m1.annee}`, src: `ONU DESA · relu le ${new Date(D.verifie_le + 'T12:00:00').toLocaleDateString('fr-FR')}`, cls: 'principale' },
+    { val: F.pct(m1.part, 2), lib: "de l'humanité hors de son pays", src: 'ONU DESA' },
+    { val: '× ' + fois, lib: `depuis ${m0.annee}`, src: 'ONU DESA' },
+    { val: F.n0(D.pays.CMR.emi[K]), lib: `Camerounais à l'étranger`, src: 'ONU DESA', cls: 'cemac' }
+  ].map(t => `<div class="tuile ${t.cls || ''}"><div class="val">${t.val}</div><div class="lib">${t.lib}</div><div class="src">${t.src}</div></div>`).join('');
+
+  function graphe() {
+    const el = document.getElementById('graphe'), w = el.clientWidth, h = el.clientHeight, m = { t: 26, r: 16, b: 26, l: 8 };
+    const x = d3.scaleLinear().domain([A[0], A[K]]).range([m.l, w - m.r]);
+    const y = d3.scaleLinear().domain([0, d3.max(D.monde, d => d.total) * 1.1]).range([h - m.b, m.t]);
+    const svg = d3.select(el).append('svg').attr('class', 'graphe').attr('viewBox', `0 0 ${w} ${h}`);
+    svg.append('g').attr('class', 'axe').attr('transform', `translate(0,${h - m.b})`).call(d3.axisBottom(x).tickValues(A).tickFormat(d3.format('d')).tickSizeOuter(0));
+    svg.append('path').datum(D.monde).attr('fill', 'var(--accent-voile)').attr('d', d3.area().x(d => x(d.annee)).y0(h - m.b).y1(d => y(d.total)));
+    svg.append('path').datum(D.monde).attr('fill', 'none').attr('stroke', 'var(--b5)').attr('stroke-width', 2.5)
+      .attr('d', d3.line().x(d => x(d.annee)).y(d => y(d.total)));
+    const pts = svg.selectAll('circle').data(D.monde).join('circle').attr('cx', d => x(d.annee)).attr('cy', d => y(d.total)).attr('r', 5)
+      .attr('fill', 'var(--b6)').attr('stroke', 'var(--panneau-plein)').attr('stroke-width', 2);
+    [m0, m1].forEach((d, k) => svg.append('text').attr('class', 'etiquette').attr('x', x(d.annee) + (k ? -8 : 8)).attr('y', y(d.total) - 12)
+      .attr('text-anchor', k ? 'end' : 'start').text(F.n0(d.total / 1e6) + ' M'));
+    const bulle = document.getElementById('qui-bulle');
+    pts.on('mousemove', (e, d) => { bulle.innerHTML = `<b>${d.annee}</b><br>${F.n0(d.total)} migrants · ${F.pct(d.part, 2)} de la population mondiale`;
+        bulle.style.display = 'block'; bulle.style.left = Math.min(e.clientX + 14, innerWidth - 380) + 'px'; bulle.style.top = (e.clientY - 70) + 'px'; })
+      .on('mouseleave', () => { bulle.style.display = 'none'; });
+  }
+
+  // ---- Fiche pays et flèches (communes au planisphère et au globe) ----
+  const echelle = MIG.echelle([1, 3, 6, 10, 20, 40], { fmt: F.n0 });
+  const part = (i, k) => D.pays[i] ? D.pays[i].part[k] : null;
+  const fleches = (i, k) => {
+    const p = D.pays[i], a = A[k];
+    return [...p.dest[k].slice(0, 10).filter(x => x[1] > 0).map(([j, n]) => ({ de: i, vers: j, valeur: n, sens: 'depart',
+              bulle: `<b>${nom(i)} → ${nom(j)}</b><br>${F.n0(n)} émigrés en ${a}` })),
+            ...p.orig[k].slice(0, 10).filter(x => x[1] > 0).map(([j, n]) => ({ de: j, vers: i, valeur: n, sens: 'arrivee',
+              bulle: `<b>${nom(j)} → ${nom(i)}</b><br>${F.n0(n)} immigrés en ${a}` }))];
+  };
+  function fiche(i, k, surChip) {
+    const p = D.pays[i], a = A[k], c = D.cemac;
+    const rg = (cle, n) => p[cle][k] == null ? '—' : `<b>${F.rang(p[cle][k])}</b> sur ${D.n[n][k]}`;
+    const chips = l => l.slice(0, 5).map(([j, n]) => ({ iso: j, nom: nom(j), v: F.compact(n), cliquable: surCarte(j) }));
+    const ven = p.ven[k];
+    MIG.fiche.ouvrir({
+      iso: i,
+      kpis: [{ lib: `Immigrés en ${a}`, val: F.compact(p.imm[k]), principal: true },
+             { lib: `Émigrés en ${a}`, val: F.compact(p.emi[k]) },
+             { lib: 'Part des immigrés', val: F.n1(p.part[k]), unite: '%' }], kpisDeux: true,
+      rang: `Rang mondial de la part : ${rg('rp', 'part')}`,
+      comparaison: { titre: `Part des immigrés, ${a}`, fmt: v => F.pct(v, 1), lignes: [
+        { lib: nom(i), valeur: p.part[k], type: 'pays' },
+        { lib: 'Moyenne CEMAC', valeur: c.part[k], type: 'cemac' },
+        { lib: 'Monde', valeur: D.monde[k].part, type: 'monde' }] },
+      sections: [
+        { titre: `Où vont ses émigrés (${a})`, couleur: 'var(--depart)', chips: chips(p.dest[k]) },
+        { titre: `D'où viennent ses immigrés (${a})`, couleur: 'var(--arrivee)', chips: chips(p.orig[k]) },
+        ...(ven != null && ven < 0.9 ? [{ titre: '', html: `<div class="note-fiche">En ${a}, l'origine n'est précisée que pour <b>${F.pct(100 * ven, 0)}</b> des immigrés : une origine absente de la liste ne veut pas dire « zéro ».</div>` }] : [])],
+      surChip: surChip
+    });
+  }
+
+  let carte = null, g = null, k = K;
+  const choixCarte = i => { carte.choisir(i, { fleches: fleches(i, K) }); fiche(i, K, choixCarte); };
+  const choixGlobe = i => {
+    g.choisir(i, { arcs: fleches(i, k).slice(0, 10), focus: [...D.pays[i].dest[k], ...D.pays[i].orig[k]].slice(0, 10).map(x => x[0]) });
+    fiche(i, k, choixGlobe);
+  };
+
+  const ecrans = MIG.ecrans([
+    { id: 'presentation', titre: 'Présentation', init: graphe },
+    { id: 'planisphere', titre: 'Planisphère', init: () => {
+        carte = MIG.planisphere(document.getElementById('carte'), {
+          valeur: i => part(i, K), echelle, titreValeur: `Part des immigrés dans la population (%), ${A[K]}`, fmt: v => F.pct(v, v < 1 ? 2 : 1),
+          cliquable: surCarte, unite: 'migrants', surClic: choixCarte
+        });
+      } },
+    { id: 'globe', titre: 'Globe', init: () => {
+        g = MIG.globe(document.getElementById('scene'), {
+          valeur: i => part(i, k), echelle, fmt: v => F.pct(v, v < 1 ? 2 : 1), cliquable: surCarte, surClic: choixGlobe
+        });
+        const legende = () => echelle.legende(document.getElementById('legende-globe'), `Part des immigrés (%), ${A[k]}`, ['sans', 'cemac', 'departs', 'arrivees']);
+        MIG.surTheme(legende);
+        MIG.lecteur(document.getElementById('lecteur'), A, a => {
+          k = A.indexOf(a); g.redessiner(); legende(); if (g.choisi) choixGlobe(g.choisi);
+        }, { depart: A[K], intervalle: 1400 });
+      } }
+  ]);
+
+  // ---- Vue « Qui va où ? » : diagramme de flux région → région (d3-sankey) ----
+  const qui = document.getElementById('qui'), bulleQ = document.getElementById('qui-bulle');
+  let anneeQui = 2024;
+  const court = n => n.startsWith('Océanie') ? 'Océanie hors Australie et N.-Zélande' : n;
+  const montrerBulle = (e, html) => {
+    bulleQ.innerHTML = html; bulleQ.style.display = 'block';
+    bulleQ.style.left = Math.min(e.clientX + 16, innerWidth - bulleQ.offsetWidth - 12) + 'px';
+    bulleQ.style.top = Math.min(e.clientY + 16, innerHeight - bulleQ.offsetHeight - 12) + 'px';
+  };
+  function dessinerSankey() {
+    const R = D.regions, Mt = R.annees[anneeQui], cont = document.getElementById('qui-graphe');
+    cont.innerHTML = ''; cont.classList.remove('survol');
+    const W = cont.clientWidth, H = cont.clientHeight, n = R.noms.length;
+    const noeuds = [...R.noms.map((nm, i) => ({ id: i, nom: nm, cote: 'gauche' })), ...R.noms.map((nm, i) => ({ id: n + i, nom: nm, cote: 'droite' }))];
+    const liens = [];
+    Mt.m.forEach((l, o) => l.forEach((v, d) => { if (v != null && v > 0) liens.push({ source: o, target: n + d, value: v, o, d }); }));
+    const marge = 400, haut = 34;
+    const gr = d3.sankey().nodeId(d => d.id).nodeWidth(20).nodePadding(26).nodeSort((a, b) => a.id - b.id)
+      .extent([[marge, haut], [W - marge, H - 6]])({ nodes: noeuds, links: liens });
+    const svg = d3.select(cont).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('class', 'graphe');
+    svg.append('text').attr('class', 'sk-colonne gauche').attr('x', marge - 14).attr('y', 18).attr('text-anchor', 'end').text("Région d'origine");
+    svg.append('text').attr('class', 'sk-colonne droite').attr('x', W - marge + 14).attr('y', 18).text('Région où vivent ces personnes');
+    const lienSel = svg.append('g').selectAll('path').data(gr.links).join('path').attr('class', 'sk-lien')
+      .attr('d', d3.sankeyLinkHorizontal()).attr('stroke-width', d => Math.max(1, d.width));
+    lienSel.on('mousemove', (e, d) => montrerBulle(e, `<b>${R.noms[d.o]} → ${R.noms[d.d]}</b><br><span class="v">${F.n0(d.value)}</span> personnes en ${anneeQui}` +
+          (d.o === d.d ? '<br><span class="discret">Migration à l\'intérieur de la même région</span>' : '')))
+      .on('mouseenter', (e) => { cont.classList.add('survol'); d3.select(e.currentTarget).classed('vif', true); })
+      .on('mouseleave', e => { cont.classList.remove('survol'); d3.select(e.currentTarget).classed('vif', false); bulleQ.style.display = 'none'; });
+    const noeudSel = svg.append('g').selectAll('g').data(gr.nodes).join('g').attr('class', d => 'sk-noeud ' + d.cote);
+    noeudSel.append('rect').attr('x', d => d.x0).attr('y', d => d.y0).attr('width', d => d.x1 - d.x0).attr('height', d => Math.max(2, d.y1 - d.y0));
+    noeudSel.append('text').attr('y', d => (d.y0 + d.y1) / 2).attr('dy', '0.35em')
+      .attr('x', d => d.cote === 'gauche' ? d.x0 - 10 : d.x1 + 10).attr('text-anchor', d => d.cote === 'gauche' ? 'end' : 'start')
+      .html(d => `${court(d.nom)} <tspan class="v">· ${F.compact(d.value)}</tspan>`);
+    noeudSel.on('mousemove', (e, d) => montrerBulle(e, `<b>${d.nom}</b><br><span class="v">${F.n0(d.value)}</span> personnes ` +
+        (d.cote === 'gauche' ? 'parties de cette région' : 'vivant dans cette région') + ` (origine ventilée par région, ${anneeQui})`))
+      .on('mouseenter', (e, d) => { cont.classList.add('survol'); lienSel.classed('vif', l => l.source === d || l.target === d); })
+      .on('mouseleave', () => { cont.classList.remove('survol'); lienSel.classed('vif', false); bulleQ.style.display = 'none'; });
+    const somme = liens.reduce((s, l) => s + l.value, 0), reste = Mt.total - somme;
+    document.getElementById('qui-pied').innerHTML =
+      `<b>Lecture.</b> La largeur d'un flux est proportionnelle au nombre de personnes vivant dans la région de droite et dont l'origine est la région de gauche, au 1er juillet ${anneeQui}. ` +
+      `Les flux d'une région vers elle-même (migrations à l'intérieur de la région) sont tracés. ` +
+      `<b>La somme des couples de régions (${F.n0(somme)}) est inférieure au total mondial (${F.n0(Mt.total)})</b> : ` +
+      `${F.n0(reste)} personnes n'ont pas d'origine ventilée par région` + (anneeQui === 1990 ? ' (ventilation plus incomplète en 1990)' : '') +
+      `. Source : ONU DESA, fichier « destination × origine », feuille « Table ${anneeQui === 2024 ? '2' : '9'} ».`;
+  }
+  const fermerQui = () => { qui.classList.remove('ouvert'); bulleQ.style.display = 'none'; };
+  document.getElementById('b-qui').onclick = () => { qui.classList.add('ouvert'); dessinerSankey(); };
+  document.getElementById('qui-fermer').onclick = fermerQui;
+  document.querySelectorAll('#qui-annees button').forEach(b => b.onclick = () => {
+    anneeQui = +b.dataset.a;
+    document.querySelectorAll('#qui-annees button').forEach(x => x.classList.toggle('actif', x === b));
+    dessinerSankey();
+  });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && qui.classList.contains('ouvert')) fermerQui(); });
+  addEventListener('resize', () => { if (qui.classList.contains('ouvert')) dessinerSankey(); });
+})();
+</script>
+</body>
+</html>

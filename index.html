@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migrations – Club DataTech</title>
+<!-- Page d'accueil : globe des 200 plus grands couloirs migratoires (ONU DESA 2024) et portes d'entrée des 6 pages.
+     Données : dashboard/donnees/planete.js (objets monde et couloirs), produit par scripts/planete/04_export_dashboard.R. -->
+<link rel="stylesheet" href="commun/theme.css">
+<script src="commun/socle.js"></script>
+<style>
+  /* La page d'accueil défile : 1er écran = globe + texte ; dessous, les six pages puis les citations. */
+  body.accueil { overflow-x: hidden; overflow-y: auto; }
+  #source { display: none; }   /* les sources sont sur chaque page */
+  .haut { position: relative; height: calc(100vh - var(--haut-barre)); margin-top: var(--haut-barre); overflow: hidden; }
+  #scene { position: absolute; inset: 0; transition: transform 1.2s cubic-bezier(.2,.8,.2,1); }
+  @media (min-width: 1101px) { #scene { transform: translateX(17vw); } }
+  .vers-bas { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 10; font: inherit; font-size: 17px;
+              font-weight: 600; color: var(--encre-2); background: var(--panneau); border: 1px solid var(--bord); border-radius: 999px;
+              padding: 9px 20px; cursor: pointer; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: var(--ombre); }
+  .vers-bas:hover { color: var(--accent); border-color: var(--accent); }
+  .vers-bas span { display: inline-block; animation: rebond 1.8s ease-in-out infinite; margin-left: 6px; }
+  @keyframes rebond { 50% { transform: translateY(4px); } }
+
+  .hero { position: absolute; top: 7vh; left: 56px; width: min(680px, 44vw); z-index: 10; pointer-events: none; }
+  .hero .surtitre { font-size: 16px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+  .hero h1 { font-size: clamp(40px, 4.4vw, 68px); font-weight: 800; margin: 10px 0 22px; letter-spacing: -0.035em; line-height: 1.02; }
+  .hero .choc { color: var(--encre); }
+  .hero .apres { font-size: 22px; line-height: 1.4; color: var(--encre-2); margin-top: 10px; max-width: 600px; }
+  .hero .apres b { color: var(--encre); }
+  .hero .legende-arcs { margin-top: 22px; font-size: 16px; color: var(--encre-3); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .hero .degrade { width: 64px; height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--depart), var(--arrivee)); }
+  .hero .manque { margin-top: 18px; font-size: 18px; color: var(--encre-2); border-left: 3px solid var(--cemac); padding-left: 12px; }
+
+  .bloc { position: relative; z-index: 5; background: var(--fond); padding: 56px 56px 64px; scroll-margin-top: var(--haut-barre); }
+  .bloc + .bloc { border-top: 1px solid var(--bord); }
+  .bloc h2 { font-size: clamp(28px, 2.4vw, 40px); font-weight: 800; letter-spacing: -0.03em; margin: 0 0 6px; }
+  .bloc .sous { font-size: 18px; color: var(--encre-2); margin: 0 0 28px; }
+  .portes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .porte { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--encre);
+           background: var(--panneau); border: 1px solid var(--bord); border-radius: 16px; padding: 16px 18px 15px;
+           backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: var(--ombre);
+           transition: transform .25s cubic-bezier(.2,.8,.2,1), border-color .25s; opacity: 0; animation: monte .7s forwards; }
+  .porte:hover { transform: translateY(-6px); border-color: var(--accent); }
+  .porte .num { font-size: 15px; font-weight: 700; color: var(--accent); letter-spacing: .06em; }
+  .porte .titre { font-size: 21px; font-weight: 750; line-height: 1.2; letter-spacing: -0.01em; }
+  .porte .question { font-size: 16px; color: var(--encre-2); line-height: 1.4; flex: 1; }
+  .porte .aller { font-size: 15px; color: var(--encre-3); }
+  .porte:hover .aller { color: var(--accent); }
+  .porte.cameroun { border-color: var(--cemac); }
+  .porte.cameroun .num { color: var(--cemac); }
+  @keyframes monte { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+  .citations { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+  .citation { margin: 0; padding: 24px 28px 20px; border-left: 4px solid var(--accent); background: var(--panneau-plein);
+              border-radius: 0 16px 16px 0; box-shadow: var(--ombre); display: flex; flex-direction: column; gap: 12px; }
+  .citation.cemac { border-left-color: var(--cemac); }
+  .citation blockquote { margin: 0; font-size: 22px; line-height: 1.45; font-weight: 550; letter-spacing: -0.01em; color: var(--encre); }
+  .citation blockquote::before { content: "« "; color: var(--accent); }
+  .citation blockquote::after { content: " »"; color: var(--accent); }
+  .citation .vo { font-size: 16px; color: var(--encre-3); font-style: italic; }
+  .citation figcaption { font-size: 16px; color: var(--encre-2); line-height: 1.4; }
+  .citation figcaption b { color: var(--encre); }
+  .citation figcaption a { color: var(--encre-3); }
+  .note-citations { margin-top: 22px; font-size: 16px; color: var(--encre-3); }
+
+  @media (max-width: 1100px) {
+    .hero { left: 20px; right: 20px; width: auto; top: calc(var(--haut-barre) + 20px); }
+    .bloc { padding: 40px 16px 48px; }
+    .portes { grid-template-columns: repeat(2, 1fr); }
+    .citations { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 700px) { .portes { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="accueil">
+<section class="haut">
+<div id="scene"></div>
+
+<section class="hero">
+  <div class="surtitre">Séance 6 · Club DataTech · ISSEA</div>
+  <h1>Le monde en mouvement</h1>
+  <div class="choc" id="compteur">—</div>
+  <div class="apres" id="apres"></div>
+  <div class="legende-arcs" id="legende-arcs"></div>
+</section>
+
+<button class="vers-bas" type="button" onclick="document.getElementById('pages').scrollIntoView({ behavior: 'smooth' })">Les six pages<span>↓</span></button>
+</section>
+
+<section class="bloc" id="pages">
+  <h2>Six pages, six questions</h2>
+  <p class="sous">Chaque page a trois écrans : une présentation, un planisphère avec les flèches, et le globe.</p>
+  <nav class="portes" id="portes" aria-label="Les six pages"></nav>
+</section>
+
+<section class="bloc" id="bloc-citations">
+  <h2>Ils l'ont dit</h2>
+  <p class="sous">Des paroles sur les migrations, chacune avec sa source.</p>
+  <div class="citations" id="citations"></div>
+  <p class="note-citations">Les traductions de l'anglais sont celles du club, signalées par « trad. ». La phrase d'origine est donnée en dessous.</p>
+</section>
+
+<script src="lib/globe.gl.2.45.3.min.js"></script>
+<script src="donnees/monde.js"></script>
+<script src="donnees/pays.js"></script>
+<script src="donnees/planete.js" onerror="window.DONNEES_PLANETE = null"></script>
+<script src="donnees/citations.js" onerror="window.CITATIONS = []"></script>
+<script>
+(() => {
+  const F = MIG.fmt, D = window.DONNEES_PLANETE;
+  MIG.page({ id: 'accueil' });
+  document.body.classList.remove('plein-ecran');   // la page d'accueil défile
+
+  // ---- Les six portes d'entrée (textes de navigation, sans chiffre) ----
+  const QUESTIONS = {
+    planete: 'Combien sommes-nous à vivre hors de notre pays de naissance, et où ?',
+    etudier: 'Où partent étudier les jeunes Africains ?',
+    fuir: 'Les réfugiés vont-ils loin de chez eux ?',
+    cameroun: 'Où vivent les Camerounais de l’étranger ? Qui le Cameroun accueille-t-il ?',
+    routes: 'Combien de personnes meurent ou disparaissent sur les routes migratoires ?',
+    cerveaux: 'Où exercent les médecins et infirmiers formés en Afrique ?'
+  };
+  document.getElementById('portes').innerHTML = MIG.PAGES.filter(p => p.num).map((p, k) =>
+    `<a class="porte ${p.id}" href="${p.fichier}" style="animation-delay:${0.9 + k * 0.09}s">
+       <span class="num">${p.num.padStart(2, '0')}</span><span class="titre">${p.titre}</span>
+       <span class="question">${QUESTIONS[p.id]}</span><span class="aller">Explorer →</span></a>`).join('');
+
+  // ---- Globe neutre : seuls les couloirs portent l'information ----
+  const g = MIG.globe(document.getElementById('scene'), {
+    valeur: () => null, echelle: MIG.echelle([1]), relief: false, cliquable: () => false,
+    bulle: i => `<b>${MIG.nom(i)}</b>`, vue: { lat: 18, lng: 8, altitude: 2.25 }
+  });
+  g.monde.controls().enableZoom = false;   // la molette fait défiler la page, pas zoomer le globe
+
+  // ---- Citations (donnees/citations.js : texte exact, auteur, date, source primaire) ----
+  const C = window.CITATIONS || [];
+  document.getElementById('citations').innerHTML = C.map(c => `
+    <figure class="citation${c.cemac ? ' cemac' : ''}">
+      <blockquote>${c.fr}</blockquote>
+      ${c.vo ? `<div class="vo">${c.vo}</div>` : ''}
+      <figcaption><b>${c.auteur}</b>, ${c.fonction}${c.vo ? ' (trad.)' : ''}<br>${c.contexte}, ${c.date} · <a href="${c.url}">source</a></figcaption>
+    </figure>`).join('');
+  if (!C.length) document.getElementById('bloc-citations').style.display = 'none';
+
+  if (!D || !D.couloirs || !D.monde) {
+    document.getElementById('apres').innerHTML =
+      '<div class="manque">Données de la page 1 non encore produites : lancer <code>scripts/planete/04_export_dashboard.R</code>.</div>';
+    return;
+  }
+
+  // ---- Chiffre-choc : le stock mondial de migrants (dernière date) ----
+  const dates = D.monde.map(m => m.annee).sort((a, b) => a - b);
+  const m0 = D.monde.find(m => m.annee === dates[0]), m1 = D.monde.find(m => m.annee === dates[dates.length - 1]);
+  MIG.compteur(document.getElementById('compteur'), m1.total, { duree: 2600, fmt: v => F.n0(v) });
+  document.getElementById('apres').innerHTML =
+    `personnes vivaient hors de leur pays de naissance en ${m1.annee}, soit <b>${F.pct(m1.part, 2)}</b> de l'humanité.<br>` +
+    `En ${m0.annee}, elles étaient <b>${F.n0(m0.total)}</b> : <b>× ${(m1.total / m0.total).toLocaleString('fr-FR', { maximumFractionDigits: 2 })}</b> en ${m1.annee - m0.annee} ans.`;
+  document.getElementById('legende-arcs').innerHTML =
+    `<span class="degrade"></span><span>Les ${D.couloirs.length} plus grands couloirs migratoires en ${m1.annee}, du pays de naissance (rouge) au pays de résidence (vert d'eau)</span>`;
+
+  // ---- Les couloirs apparaissent du plus grand au plus petit ----
+  const tous = D.couloirs.slice().sort((a, b) => b.valeur - a.valeur).map(c => ({
+    ...c, sens: 'flux', bulle: `<b>${MIG.nom(c.de)} → ${MIG.nom(c.vers)}</b><br><span class="v">${F.n0(c.valeur)}</span> personnes (${m1.annee})`
+  }));
+  let n = 0;
+  const pas = () => { n = Math.min(tous.length, n + 8); g.arcs(tous.slice(0, n)); if (n < tous.length) setTimeout(pas, 70); };
+  setTimeout(pas, 900);
+})();
+</script>
+</body>
+</html>

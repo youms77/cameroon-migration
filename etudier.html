@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partir pour étudier – Migrations</title>
+<!-- Page 1.2 « Partir pour étudier » en 3 écrans : Présentation · Planisphère · Globe.
+     Données : donnees/etudier.js (UNESCO, ISU ; CC BY-SA 4.0, voir le pied de page). Aucun appel réseau : s'ouvre par double-clic. -->
+<link rel="stylesheet" href="commun/theme.css">
+<script src="commun/socle.js"></script>
+<style>
+  .texte-presentation { padding-bottom: 54px; }
+  .lecteur-bloc .bornes { display: flex; justify-content: space-between; font-size: 16px; color: var(--encre-3); }
+  .petit { font-size: 16px; color: var(--encre-2); margin: 0; line-height: 1.4; }
+  .discret { color: var(--encre-3); }
+  .graphe-cle .pied { font-size: 16px; color: var(--encre-3); margin-top: 4px; }
+  .graphe-cle .pt-uis { color: var(--b6); } .graphe-cle .pt-cf { color: var(--b6); }
+  .haltere text { font-size: 16px; fill: var(--encre-3); }
+  .haltere .valeur { fill: var(--encre); font-weight: 700; font-size: 17px; }
+  .haltere .lib-ligne { fill: var(--encre); font-weight: 650; }
+  .haltere .ligne-ecart { stroke: var(--b4); stroke-width: 5; stroke-linecap: round; opacity: .55; }
+  .haltere .pt-uis { fill: var(--b6); stroke: var(--panneau-plein); stroke-width: 2; }
+  .haltere .pt-cf { fill: var(--panneau-plein); stroke: var(--b6); stroke-width: 4; }
+</style>
+</head>
+<body>
+
+<!-- ============ Écran 1 : Présentation ============ -->
+<section class="ecran" data-ecran="presentation">
+  <div class="presentation">
+    <figure class="illustration" id="illustration"></figure>
+    <div class="texte-presentation">
+      <div class="surtitre">Page 2 · Mobilité étudiante</div>
+      <h1>Partir pour étudier</h1>
+      <div class="description">
+        <p>Beaucoup d'étudiants africains font leurs études supérieures <b>dans un autre pays</b>. Combien partent, et où vont-ils ?</p>
+        <p>Le planisphère montre les flèches d'un pays vers ses destinations ; le globe compare les pays par leur taux de départ.</p>
+      </div>
+      <div class="notion"><div class="titre">La notion</div>
+        <b>Une même grandeur, deux définitions.</b> UNESCO : un étudiant « mobile » a passé son secondaire dans un autre pays.
+        Campus France : un étudiant « camerounais » a la nationalité camerounaise. D'où deux chiffres pour la France.</div>
+      <div class="bas-presentation">
+        <div class="tuiles" id="tuiles"></div>
+        <div class="graphe-cle">
+          <h3>Camerounais en France : deux sources, deux chiffres</h3>
+          <div class="sous"><span class="pt-uis">●</span> UNESCO (mobiles) · <span class="pt-cf">○</span> Campus France (nationalité)</div>
+          <div class="zone" id="graphe"></div>
+          <div class="pied">La Chine ne déclare pas à l'UNESCO, le Golfe très peu.</div>
+        </div>
+      </div>
+      <div class="suite"><button class="bouton" data-aller="planisphere">Voir le planisphère →</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Écran 2 : Planisphère ============ -->
+<section class="ecran" data-ecran="planisphere">
+  <div class="scene" id="carte"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>Où vont-ils ?</h1>
+    <p class="sous-titre">Cliquez sur un pays africain : flèches rouges vers ses 10 premières destinations. Cliquez sur un pays d'accueil : flèches vert d'eau depuis ses 10 premières origines (2023).</p>
+  </aside>
+</section>
+
+<!-- ============ Écran 3 : Globe ============ -->
+<section class="ecran" data-ecran="globe">
+  <div class="scene" id="scene"></div>
+  <aside class="panneau p-gauche" style="width:340px">
+    <h1>Le globe</h1>
+    <div class="bascule" id="mode" style="display:flex;margin-bottom:10px">
+      <button data-m="taux" class="actif" style="flex:1">Taux de départ</button><button data-m="nombre" style="flex:1">Nombre</button>
+    </div>
+    <div id="lecteur"></div>
+  </aside>
+  <div class="panneau p-legende" id="legende-globe"></div>
+</section>
+
+<script src="lib/d3.v7.9.0.min.js"></script>
+<script src="lib/globe.gl.2.45.3.min.js"></script>
+<script src="donnees/monde.js"></script>
+<script src="donnees/pays.js"></script>
+<script src="donnees/etudier.js"></script>
+<script src="donnees/illustrations.js" onerror="window.ILLUSTRATIONS = {}"></script>
+<script>
+(() => {
+  const D = window.DONNEES_ETUDIER, F = MIG.fmt, nom = MIG.nom;
+  MIG.page({ id: 'etudier', fiche: true, outils: true });
+  MIG.source(D.meta, D.meta.note.replace(/^.*?\. /, ''));
+  MIG.illustration(document.getElementById('illustration'), 'etudier');
+
+  // ---- Données : index et accesseurs -------------------------------------------------
+  const AN = D.annees, AFR = D.pays_afrique, EST_AFR = new Set(AFR);
+  const parO = {}, parD = {};                      // couples regroupés par origine / par destination
+  D.couples.forEach(([o, d, v]) => { (parO[o] = parO[o] || []).push([d, v]); (parD[d] = parD[d] || []).push([o, v]); });
+  let annee = D.annee_max, mode = 'taux';
+  const ia = () => AN.indexOf(annee);
+  const partis = i => (D.sortants[i] || [])[ia()] ?? null;
+  const accueilN = i => (D.accueil[i] || [])[ia()] ?? null;
+  // Taux : dernière année disponible ≤ année choisie, mais pas plus vieille que 10 ans (sinon « sans donnée »)
+  const AGE_MAX = 10;
+  const tauxAnc = i => { let r = null; (D.taux[i] || []).forEach(t => { if (t[0] <= annee) r = t; }); return r; };
+  const tauxDer = i => { const r = tauxAnc(i); return r && r[0] >= annee - AGE_MAX ? r : null; };
+  const valeur = i => !EST_AFR.has(i) ? null : (mode === 'taux' ? (tauxDer(i) || [])[1] ?? null : partis(i));
+  const topDest = (o, n) => (parO[o] || []).map(([d, v]) => [d, v[ia()]]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n);
+  const topOrig = (d, n) => (parD[d] || []).map(([o, v]) => [o, v[ia()]]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, n);
+  const fmtV = v => mode === 'taux' ? F.pct(v, 1) : F.n0(v);
+  const ECH = {
+    taux: MIG.echelle([2, 4, 6, 10, 20, 40], { fmt: F.n0 }),
+    nombre: MIG.echelle([2000, 5000, 10000, 20000, 40000, 80000], { fmt: F.compact })
+  };
+  const titreValeur = () => mode === 'taux' ? `Taux de départ (%), ${annee}, dernière valeur ≤ 10 ans` : `Étudiants partis étudier à l'étranger, ${annee}`;
+  const GOLFE = new Set(['ARE', 'SAU', 'QAT', 'KWT', 'OMN', 'BHR']);
+  const cliquable = i => EST_AFR.has(i) || (accueilN(i) || 0) > 0;
+  const bulle = i => {
+    let h = `<b>${nom(i)}</b><br>`;
+    if (EST_AFR.has(i)) {
+      const v = valeur(i), t = tauxDer(i);
+      h += v == null ? '<span class="discret">sans donnée</span>'
+        : `<span class="v">${fmtV(v)}</span>` + (mode === 'taux' ? ` <span class="discret">(${t[0]})</span>` : ` <span class="discret">partis en ${annee}</span>`);
+    } else if ((accueilN(i) || 0) > 0) {
+      h += `<span class="v">${F.n0(accueilN(i))}</span> <span class="discret">étudiants africains accueillis en ${annee}</span>`;
+    } else if (i === 'CHN') h += '<span class="discret">Ne déclare pas à l\'UNESCO</span>';
+    else if (GOLFE.has(i)) h += '<span class="discret">Le Golfe déclare très peu à l\'UNESCO</span>';
+    else h += '<span class="discret">Aucun étudiant africain déclaré</span>';
+    return h + (cliquable(i) ? '<br><span class="clic">Cliquer →</span>' : '');
+  };
+
+  // ---- Écran 1 : tuiles et graphique en haltères ---------------------------------------
+  const C = D.choc;
+  document.getElementById('tuiles').innerHTML = [
+    { val: F.n0(C.partis), lib: `étudiants camerounais à l'étranger en ${C.annee}`, cls: 'principale' },
+    { val: F.pct(C.taux, 1), lib: 'des étudiants du supérieur du Cameroun', cls: 'cemac' },
+    { val: F.n0(C.dest1.valeur), lib: `1re destination : ${nom(C.dest1.iso)}` },
+    { val: F.n0(C.dest2.valeur), lib: `2e destination : ${nom(C.dest2.iso)}` }
+  ].map(t => `<div class="tuile ${t.cls || ''}"><div class="val">${t.val}</div><div class="lib">${t.lib}</div><div class="src">UNESCO (ISU), ${C.annee}</div></div>`).join('');
+
+  function haltere() {
+    const L = D.deux_sources.lignes, el = document.getElementById('graphe');
+    el.innerHTML = '';
+    const W = el.clientWidth || 520, H = el.clientHeight || 190, m = { g: 135, d: 30, h: 14, b: 26 };
+    const svg = d3.select(el).append('svg').attr('class', 'haltere').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img')
+      .attr('aria-label', 'Camerounais en France : UNESCO contre Campus France');
+    const max = Math.ceil(Math.max(...L.map(l => l.cf)) / 2000) * 2000;
+    const x = d3.scaleLinear([0, max], [m.g, W - m.d]);
+    const y = d3.scalePoint(L.map(l => l.edition), [m.h, H - m.b]).padding(0.8);
+    svg.append('g').attr('class', 'grille axe').attr('transform', `translate(0,${H - m.b})`)
+      .call(d3.axisBottom(x).ticks(4).tickSize(-(H - m.b - m.h)).tickFormat(v => F.n0(v)));
+    L.forEach(l => {
+      const yy = y(l.edition);
+      svg.append('line').attr('class', 'ligne-ecart').attr('x1', x(l.uis)).attr('x2', x(l.cf)).attr('y1', yy).attr('y2', yy);
+      svg.append('circle').attr('class', 'pt-uis').attr('cx', x(l.uis)).attr('cy', yy).attr('r', 9)
+        .append('title').text(`UNESCO, ${l.annee_uis} : ${F.n0(l.uis)} étudiants mobiles camerounais en France`);
+      svg.append('circle').attr('class', 'pt-cf').attr('cx', x(l.cf)).attr('cy', yy).attr('r', 9)
+        .append('title').text(`Campus France, ${l.periode_cf} : ${F.n0(l.cf)} étudiants camerounais en France (écart ${F.n0(l.cf - l.uis)})`);
+      svg.append('text').attr('class', 'valeur').attr('x', x(l.uis)).attr('y', yy - 15).attr('text-anchor', 'middle').text(F.n0(l.uis));
+      svg.append('text').attr('class', 'valeur').attr('x', x(l.cf)).attr('y', yy - 15).attr('text-anchor', 'middle').text(F.n0(l.cf));
+      svg.append('text').attr('class', 'lib-ligne').attr('x', 0).attr('y', yy - 2).text(`Fiche ${l.edition.replace('octobre ', '')}`);
+      svg.append('text').attr('x', 0).attr('y', yy + 18).text(`${l.annee_uis} · ${l.periode_cf}`);
+    });
+  }
+
+  // ---- Flèches et fiche ------------------------------------------------------------------
+  const fleche = (o, d, v, sens) => ({ de: o, vers: d, valeur: v, sens, bulle: `<b>${nom(o)} → ${nom(d)}</b><br>${F.n0(v)} étudiants (${annee})` });
+  function partenaires(i) {
+    const dest = EST_AFR.has(i) ? topDest(i, 10) : [], orig = topOrig(i, 10);
+    return { dest, orig, fleches: [...dest.map(([d, v]) => fleche(i, d, v, 'depart')), ...orig.map(([o, v]) => fleche(o, i, v, 'arrivee'))] };
+  }
+  function fiche(i, p) {
+    if (!EST_AFR.has(i)) {
+      const tot = accueilN(i), k = ia(), hotes = Object.keys(D.accueil).filter(h => (D.accueil[h][k] || 0) > 0);
+      const r = tot > 0 ? 1 + hotes.filter(h => D.accueil[h][k] > tot).length : null;
+      return MIG.fiche.ouvrir({ iso: i, badges: ['Pays d\'accueil'],
+        kpis: [{ lib: `Étudiants africains accueillis, ${annee}`, val: tot == null ? '—' : F.n0(tot), unite: 'étudiants', principal: true }],
+        rang: r ? `Pays d'accueil : <b>${F.rang(r)}</b> sur ${hotes.length}` : '',
+        sections: [{ titre: 'Premiers pays d\'origine', couleur: 'var(--arrivee)', chips: p.orig.map(([o, v]) => ({ iso: o, v: F.n0(v) })) }],
+        surChip: choisir });
+    }
+    const tot = partis(i), t = tauxDer(i), cem = D.cemac[ia()];
+    const rang = f => { const v = f(i); return v == null ? null : 1 + AFR.filter(j => (f(j) ?? -Infinity) > v).length; };
+    const rN = rang(partis), rT = rang(j => (tauxDer(j) || [])[1] ?? null), nT = AFR.filter(j => tauxDer(j)).length;
+    const comparaison = mode === 'taux'
+      ? { titre: 'Taux de départ (%)', fmt: v => F.pct(v, 1), lignes: [{ lib: nom(i), valeur: t ? t[1] : null, type: 'pays' }, { lib: 'CEMAC poolé', valeur: cem.taux_pool, type: 'cemac' }] }
+      : { titre: `Étudiants partis, ${annee}`, fmt: F.n0, lignes: [{ lib: nom(i), valeur: tot, type: 'pays' }, { lib: 'CEMAC (moyenne)', valeur: cem.partis_moyenne, type: 'cemac' }] };
+    const note = mode === 'taux' ? (cem.taux_pool == null ? 'Aucun pays de la CEMAC n\'a de taux cette année.'
+      : `CEMAC : ${cem.pays_taux.length} pays sur 6 ont un taux en ${annee} (${cem.pays_taux.map(nom).join(', ')}).`) : '';
+    MIG.fiche.ouvrir({
+      iso: i,
+      kpis: [{ lib: `Partis étudier à l'étranger, ${annee}`, val: tot == null ? '—' : F.n0(tot), unite: 'étudiants', principal: true },
+             { lib: 'Taux de départ', val: t ? F.pct(t[1], 1) : '—', det: t ? `année ${t[0]}` : (tauxAnc(i) ? `trop ancien (${tauxAnc(i)[0]})` : 'sans donnée') }],
+      kpisDeux: true,
+      rang: `Partis : <b>${F.rang(rN)}</b> sur ${AFR.length} pays` + (rT ? `<br>Taux : <b>${F.rang(rT)}</b> sur ${nT} pays` : ''),
+      comparaison,
+      sections: [{ titre: 'Premières destinations', couleur: 'var(--depart)', chips: p.dest.slice(0, 6).map(([d, v]) => ({ iso: d, v: F.n0(v) })) },
+                 ...(note ? [{ titre: 'Lecture', html: `<p class="petit">${note}</p>` }] : [])],
+      surChip: choisir
+    });
+  }
+
+  // ---- Écrans 2 et 3 : planisphère et globe -----------------------------------------------------
+  let E = null, carte = null, g = null;
+  const grandsCouples = () => {
+    const l = []; D.couples.forEach(([o, d, v]) => { const x = v[ia()]; if (x > 0) l.push(fleche(o, d, x, 'depart')); });
+    return l.sort((a, b) => b.valeur - a.valeur).slice(0, 30);
+  };
+  function cadrer(i, autres) {
+    const Ct = window.CENTRES, pts = [i, i, ...autres].filter(j => Ct[j]);
+    const lng = pts.reduce((s, j) => s + Ct[j][0], 0) / pts.length, lat = pts.reduce((s, j) => s + Ct[j][1], 0) / pts.length;
+    const et = Math.max(...pts.map(j => Math.hypot(Ct[j][0] - lng, Ct[j][1] - lat)));
+    g.monde.pointOfView({ lat, lng, altitude: Math.min(3.2, Math.max(1.8, 1.5 + et / 45)) }, 1300);
+  }
+  function choisir(i) {
+    const p = partenaires(i);
+    if (E.actuel === 'planisphere') carte.choisir(i, { fleches: p.fleches });
+    else { g.choisir(i, { arcs: p.fleches, focus: [...p.dest, ...p.orig].map(x => x[0]) }); cadrer(i, [...p.dest, ...p.orig].map(x => x[0]).slice(0, 8)); }
+    fiche(i, p);
+  }
+  function rafraichir() {
+    if (g) { g.redessiner(); ECH[mode].legende(document.getElementById('legende-globe'), titreValeur(), ['sans', 'cemac', 'departs', 'arrivees']); }
+    if (carte) carte.regler({ echelle: ECH[mode], titreValeur: titreValeur(), fmt: fmtV });
+    const c = E.actuel === 'planisphere' ? carte : g;
+    if (c && c.choisi) choisir(c.choisi); else if (carte && !carte.choisi) carte.fleches(grandsCouples());
+  }
+  MIG.surTheme(() => { if (g) rafraichir(); });
+  MIG.fiche.surFermer(() => { if (carte && E.actuel === 'planisphere') carte.fleches(grandsCouples()); });
+
+  E = MIG.ecrans([
+    { id: 'presentation', titre: 'Présentation', init: haltere },
+    { id: 'planisphere', titre: 'Planisphère', init: () => {
+        carte = MIG.planisphere(document.getElementById('carte'), {
+          valeur, echelle: ECH[mode], titreValeur: titreValeur(), fmt: fmtV, unite: 'étudiants', cliquable, bulle, surClic: choisir });
+        carte.fleches(grandsCouples());
+      } },
+    { id: 'globe', titre: 'Globe', init: () => {
+        g = MIG.globe(document.getElementById('scene'), { valeur, echelle: ECH[mode], fmt: fmtV, cliquable, bulle, surClic: choisir });
+        document.querySelectorAll('#mode button').forEach(b => b.onclick = () => {
+          mode = b.dataset.m;
+          document.querySelectorAll('#mode button').forEach(x => x.classList.toggle('actif', x === b));
+          g.regler({ echelle: ECH[mode], fmt: fmtV }); rafraichir();
+        });
+        MIG.lecteur(document.getElementById('lecteur'), AN, a => { annee = a; rafraichir(); }, { depart: D.annee_max });
+      } }
+  ]);
+})();
+</script>
+</body>
+</html>

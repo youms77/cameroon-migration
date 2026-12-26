@@ -1,0 +1,437 @@
+/* =============================================================================
+   Socle visuel commun – Séance « Migrations », Club DataTech (ISSEA)
+   Thème clair par défaut (vidéoprojecteur), thème sombre au choix (bouton ◐).
+   Texte : 16 px minimum. Couleurs des données vérifiées pour le daltonisme :
+   bleu = valeurs sur la carte, orange = départs, vert d'eau = arrivées.
+   Ne pas modifier depuis une page : demander au chef d'orchestre (CONTRAT.md).
+   ============================================================================= */
+
+@font-face {
+  font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("../lib/polices/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+                 U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("../lib/polices/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+                 U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* --- Jetons : thème clair ---------------------------------------------------- */
+:root {
+  color-scheme: light;
+  --fond: #eef1f5;
+  --fond-degrade: radial-gradient(ellipse at 60% 45%, #ffffff 0%, #eef1f5 60%, #dfe5ec 100%);
+  --panneau: rgba(255, 255, 255, 0.93);
+  --panneau-plein: #fcfcfb;
+  --bord: rgba(11, 11, 11, 0.12);
+  --bord-fort: rgba(11, 11, 11, 0.30);
+  --voile: rgba(0, 0, 0, 0.035);
+  --ombre: 0 6px 24px rgba(20, 30, 50, 0.10);
+  --encre: #0b0b0b;
+  --encre-2: #3d3c39;
+  --encre-3: #62615c;
+  --accent: #0a6fb0;
+  --accent-voile: rgba(10, 111, 176, 0.10);
+  --cemac: #a87400;            /* repère CEMAC (contour, anneaux) – toujours accompagné du mot « CEMAC » */
+  --cameroun: #0b0b0b;
+  /* Données */
+  --depart: #e34948;           /* rouge : émigrés, départs, pays d'origine → */
+  --arrivee: #1baf7a;          /* vert d'eau : immigrés, arrivées → pays d'accueil */
+  --sans-donnee: #e4e3de;
+  --grille: #e1e0d9;
+  --axe: #c3c2b7;
+  /* Rampe séquentielle bleue (clair = faible, foncé = fort) */
+  --b1: #cde2fb; --b2: #9ec5f4; --b3: #6da7ec; --b4: #3987e5; --b5: #256abf; --b6: #184f95; --b7: #0d366b;
+  /* Rampe séquentielle ocre « terre de Sienne » pour le planisphère (clair = faible, foncé = fort) */
+  --o1: #f6e9d4; --o2: #ecd09f; --o3: #e0b06a; --o4: #cf8c40; --o5: #b06a25; --o6: #874a16; --o7: #5a2e0b;
+  /* Globe */
+  --globe-ocean: #c9d8e8;
+  --globe-atmo: #9cc4ea;
+  --globe-trait: rgba(11, 11, 11, 0.20);
+  --globe-trait-clic: rgba(11, 11, 11, 0.70);
+  --globe-trait-efface: rgba(11, 11, 11, 0.06);
+  --globe-choisi: #0b0b0b;
+  --haut-barre: 64px;
+  --haut-onglets: 0px;
+  --police: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+
+/* --- Jetons : thème sombre --------------------------------------------------- */
+:root[data-theme="sombre"] {
+  color-scheme: dark;
+  --fond: #05080f;
+  --fond-degrade: radial-gradient(ellipse at 60% 45%, #0e1a30 0%, #070b14 55%, #05080f 100%);
+  --panneau: rgba(14, 18, 28, 0.84);
+  --panneau-plein: #121722;
+  --bord: rgba(255, 255, 255, 0.11);
+  --bord-fort: rgba(255, 255, 255, 0.32);
+  --voile: rgba(255, 255, 255, 0.04);
+  --ombre: 0 6px 28px rgba(0, 0, 0, 0.45);
+  --encre: #f0efec;
+  --encre-2: #c3c2b7;
+  --encre-3: #a3a29a;
+  --accent: #5fd4ff;
+  --accent-voile: rgba(95, 212, 255, 0.12);
+  --cemac: #f2c14e;
+  --cameroun: #ffffff;
+  --depart: #e66767;
+  --arrivee: #199e70;
+  --sans-donnee: #2a2c31;
+  --grille: #2c2c2a;
+  --axe: #383835;
+  --globe-ocean: #0a1424;
+  --globe-atmo: #4da3ff;
+  --globe-trait: rgba(255, 255, 255, 0.14);
+  --globe-trait-clic: rgba(255, 255, 255, 0.80);
+  --globe-trait-efface: rgba(255, 255, 255, 0.05);
+  --globe-choisi: #ffffff;
+}
+
+/* --- Base ------------------------------------------------------------------------ */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  --haut-entete: calc(var(--haut-barre) + var(--haut-onglets));
+  background: var(--fond-degrade); background-color: var(--fond); color: var(--encre);
+  font-family: var(--police); font-size: 16px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01";
+}
+body.plein-ecran { overflow: hidden; }
+a { color: var(--accent); }
+h1, h2, h3 { letter-spacing: -0.015em; line-height: 1.2; }
+.chiffre { font-variant-numeric: tabular-nums; }
+#etoiles { position: fixed; inset: 0; pointer-events: none; display: none; }
+:root[data-theme="sombre"] #etoiles { display: block; }
+
+/* --- Barre de navigation commune ------------------------------------------------------ */
+#barre {
+  position: fixed; top: 0; left: 0; right: 0; height: var(--haut-barre); z-index: 50;
+  display: flex; align-items: center; gap: 18px; padding: 0 20px;
+  background: var(--panneau); border-bottom: 1px solid var(--bord);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+#barre .marque { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--encre);
+                 font-weight: 700; font-size: 17px; white-space: nowrap; }
+#barre .marque img { height: 40px; width: 40px; border-radius: 50%; }
+#barre .marque small { display: block; font-weight: 500; font-size: 16px; color: var(--encre-3); margin-top: -2px; }
+#barre nav { display: flex; gap: 2px; flex: 1; justify-content: center; min-width: 0; overflow-x: auto; }
+#barre nav a {
+  text-decoration: none; color: var(--encre-2); font-size: 16px; font-weight: 500; padding: 8px 12px;
+  border-radius: 9px; white-space: nowrap; transition: background .2s, color .2s; position: relative;
+}
+#barre nav a .num { font-size: 16px; color: var(--encre-3); margin-right: 5px; font-variant-numeric: tabular-nums; }
+#barre nav a:hover { background: var(--voile); color: var(--encre); }
+#barre nav a.actif { color: var(--encre); font-weight: 650; }
+#barre nav a.actif::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 3px;
+                            border-radius: 2px; background: var(--accent); }
+.bouton {
+  border: 1px solid var(--bord); background: var(--voile); color: var(--encre-2); border-radius: 9px;
+  padding: 8px 13px; font: inherit; font-size: 16px; cursor: pointer; white-space: nowrap;
+  transition: border-color .2s, color .2s, background .2s;
+}
+.bouton:hover { color: var(--encre); border-color: var(--bord-fort); }
+.bouton.actif { color: var(--accent); border-color: var(--accent); background: var(--accent-voile); }
+
+/* --- Panneaux flottants (au-dessus du globe) ------------------------------------------- */
+.panneau {
+  position: fixed; background: var(--panneau); border: 1px solid var(--bord); border-radius: 16px;
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: var(--ombre);
+}
+#scene, .scene { position: fixed; inset: var(--haut-entete) 0 0 0; }
+#scene > canvas, #scene > div { outline: none; }
+#gauche, .p-gauche { top: calc(var(--haut-entete) + 16px); left: 16px; width: 380px; max-height: calc(100vh - var(--haut-entete) - 120px);
+          display: flex; flex-direction: column; padding: 20px 20px 14px; overflow: hidden; z-index: 10; }
+#gauche h1, .p-gauche h1 { font-size: 28px; margin: 0 0 8px; font-weight: 750; }
+#gauche .sous-titre, .p-gauche .sous-titre { font-size: 16px; color: var(--encre-2); margin: 0 0 14px; }
+#gauche .defile, .p-gauche .defile { overflow-y: auto; margin: 0 -8px; padding: 0 8px; flex: 1; min-height: 0; }
+.defile::-webkit-scrollbar { width: 7px; }
+.defile::-webkit-scrollbar-thumb { background: var(--bord-fort); border-radius: 4px; }
+
+/* Choix d'indicateur (boutons empilés) */
+.choix { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.choix button { text-align: left; border: 1px solid var(--bord); background: var(--voile); color: var(--encre-2);
+                border-radius: 11px; padding: 10px 13px; font: inherit; font-size: 16px; cursor: pointer; transition: all .2s; }
+.choix button b { display: block; color: var(--encre); font-size: 17px; font-weight: 650; }
+.choix button:hover { border-color: var(--bord-fort); }
+.choix button.actif { border-color: var(--accent); background: var(--accent-voile); }
+.choix button.actif b { color: var(--accent); }
+/* Bascule horizontale (2 à 4 options) */
+.bascule { display: inline-flex; border: 1px solid var(--bord); border-radius: 11px; padding: 3px; gap: 3px; background: var(--voile); }
+.bascule button { border: 0; background: transparent; color: var(--encre-2); font: inherit; font-size: 16px; padding: 7px 13px;
+                  border-radius: 8px; cursor: pointer; }
+.bascule button.actif { background: var(--panneau-plein); color: var(--encre); font-weight: 650; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+
+/* Listes de pays */
+.groupe h3 { font-size: 16px; text-transform: uppercase; letter-spacing: .07em; color: var(--encre-3);
+             margin: 12px 0 6px; font-weight: 650; display: flex; align-items: center; gap: 7px; }
+.puce { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.ligne-pays { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 5px 9px;
+              border-radius: 8px; font-size: 16px; cursor: pointer; color: var(--encre-2); }
+.ligne-pays:hover { background: var(--voile); color: var(--encre); }
+.ligne-pays.actif { background: var(--accent-voile); color: var(--encre); }
+.ligne-pays .v { font-variant-numeric: tabular-nums; color: var(--encre-3); }
+
+/* --- Légende ------------------------------------------------------------------------- */
+#legende, .p-legende { bottom: 56px; left: 16px; padding: 13px 15px; z-index: 10; max-width: 560px; }
+.legende .titre { font-weight: 650; margin-bottom: 8px; font-size: 16px; }
+.legende .cases { display: flex; gap: 2px; }
+.legende .case { min-width: 50px; flex: 1; }
+.legende .case i { display: block; height: 12px; border-radius: 3px; }
+.legende .case small { display: block; margin-top: 4px; font-size: 16px; color: var(--encre-3); text-align: center;
+                       font-variant-numeric: tabular-nums; white-space: nowrap; }
+.legende .note { margin-top: 9px; font-size: 16px; color: var(--encre-3); display: flex; gap: 14px; flex-wrap: wrap; }
+.legende .note span { display: inline-flex; align-items: center; gap: 6px; }
+.trait-leg { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
+
+/* --- Outils (coin haut droit) -------------------------------------------------------- */
+#outils { top: calc(var(--haut-entete) + 16px); right: 16px; display: flex; gap: 6px; padding: 6px; z-index: 10;
+          transition: right .45s cubic-bezier(.2,.8,.2,1); }
+body.fiche-ouverte #outils { right: 452px; }
+
+/* --- Fiche pays (droite) -------------------------------------------------------------- */
+#fiche { top: calc(var(--haut-entete) + 16px); right: 16px; width: 420px; max-height: calc(100vh - var(--haut-entete) - 80px);
+         overflow-y: auto; transform: translateX(calc(100% + 30px)); transition: transform .45s cubic-bezier(.2,.8,.2,1);
+         z-index: 20; }
+#fiche.ouverte { transform: none; }
+#fiche .entete { position: relative; height: 200px; border-radius: 16px 16px 0 0; overflow: hidden;
+                 background: linear-gradient(135deg, #1b2a44, #0d1422); }
+#fiche .entete img { width: 100%; height: 100%; object-fit: cover; display: block; animation: apparait .6s ease; }
+@keyframes apparait { from { opacity: 0; transform: scale(1.04); } to { opacity: 1; transform: none; } }
+#fiche .entete::after { content: ""; position: absolute; inset: 0;
+                        background: linear-gradient(to top, rgba(10,14,22,.95) 0%, rgba(10,14,22,.1) 60%, transparent 100%); }
+#fiche .entete .titre-photo { position: absolute; left: 20px; right: 56px; bottom: 12px; z-index: 1; color: #fff; }
+#fiche .entete .titre-photo small { font-size: 16px; text-transform: uppercase; letter-spacing: .1em; color: #e6e5df; }
+#fiche .entete .titre-photo div { font-size: 17px; font-weight: 600; }
+#fiche .credit { font-size: 16px; color: var(--encre-3); padding: 6px 20px 0; line-height: 1.35; }
+#fermer { position: absolute; top: 10px; right: 10px; z-index: 2; width: 36px; height: 36px; border-radius: 50%;
+          border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.5); color: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
+#fermer:hover { background: rgba(0,0,0,.8); }
+#fiche .corps { padding: 12px 20px 20px; }
+#fiche h2 { margin: 4px 0 2px; font-size: 30px; font-weight: 750; }
+#fiche .lieu { color: var(--encre-3); font-size: 16px; margin-bottom: 10px; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.badge { font-size: 16px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--bord); color: var(--encre-2); }
+.badge.cemac { border-color: var(--cemac); color: var(--cemac); font-weight: 600; }
+.kpis { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.kpis.deux { grid-template-columns: 1fr 1fr; }
+.kpi { border: 1px solid var(--bord); border-radius: 12px; padding: 11px 13px; background: var(--voile); }
+.kpi .lib { font-size: 16px; color: var(--encre-2); }
+.kpi .val { font-size: 30px; font-weight: 750; letter-spacing: -0.02em; margin-top: 2px; line-height: 1.15; }
+.kpi .val small { font-size: 16px; font-weight: 500; color: var(--encre-2); margin-left: 5px; letter-spacing: 0; }
+.kpi .det { font-size: 16px; color: var(--encre-3); margin-top: 3px; }
+.kpi.principal { border-color: var(--accent); }
+.section-fiche { margin-top: 16px; }
+.section-fiche h4 { margin: 0 0 8px; font-size: 16px; text-transform: uppercase; letter-spacing: .07em; color: var(--encre-3);
+                    font-weight: 650; display: flex; align-items: center; gap: 7px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { font-size: 16px; padding: 4px 10px; border-radius: 7px; background: var(--voile); color: var(--encre-2);
+        border: 1px solid transparent; }
+.chip.cliquable { cursor: pointer; border-color: var(--bord-fort); color: var(--encre); }
+.chip.cliquable:hover { background: var(--accent-voile); border-color: var(--accent); }
+.chip .v { color: var(--encre-3); margin-left: 6px; font-variant-numeric: tabular-nums; }
+.vide { font-size: 16px; color: var(--encre-3); font-style: italic; }
+/* Comparaison pays / CEMAC / monde (barres horizontales) */
+.compare .ligne { display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 10px; margin: 5px 0; font-size: 16px; }
+.compare .ligne span:first-child { color: var(--encre-2); }
+.compare .piste { height: 12px; border-radius: 3px; background: var(--grille); overflow: hidden; }
+.compare .piste i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--b4); transition: width .6s ease; }
+.compare .ligne.pays .piste i { background: var(--b6); }
+.compare .ligne.cemac .piste i { background: var(--cemac); }
+.compare .ligne b { font-variant-numeric: tabular-nums; min-width: 64px; text-align: right; }
+.rang { margin-top: 10px; font-size: 16px; color: var(--encre-2); border-left: 3px solid var(--accent); padding: 3px 0 3px 11px; }
+.rang b { color: var(--encre); }
+/* Mini-série temporelle */
+.serie svg { display: block; width: 100%; height: 96px; overflow: visible; }
+.serie .ligne-serie { fill: none; stroke: var(--b5); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.serie .aire { fill: var(--accent-voile); }
+.serie .point { fill: var(--b6); stroke: var(--panneau-plein); stroke-width: 2; }
+.serie text { font-size: 16px; fill: var(--encre-3); font-family: var(--police); }
+.serie text.fort { fill: var(--encre); font-weight: 650; font-size: 16px; }
+
+/* --- Encadré pédagogique « La notion » ----------------------------------------------- */
+.notion { border: 1px solid var(--bord); border-left: 4px solid var(--accent); border-radius: 12px; padding: 12px 15px;
+          background: var(--voile); font-size: 16px; color: var(--encre-2); margin: 10px 0; }
+.notion .titre { font-size: 16px; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); font-weight: 700; margin-bottom: 4px; }
+.notion b { color: var(--encre); }
+
+/* --- Lecteur temporel (curseur + lecture) -------------------------------------------- */
+.lecteur { display: flex; align-items: center; gap: 12px; }
+.lecteur .jouer { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--bord-fort); background: var(--panneau-plein);
+                  color: var(--encre); font-size: 18px; cursor: pointer; flex: none; display: grid; place-items: center; }
+.lecteur .jouer:hover { border-color: var(--accent); color: var(--accent); }
+.lecteur .annee { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; min-width: 90px; }
+.lecteur input[type=range] { flex: 1; accent-color: var(--accent); height: 28px; }
+.lecteur .bornes { display: flex; justify-content: space-between; font-size: 16px; color: var(--encre-3); }
+
+/* --- Bulle de survol ------------------------------------------------------------------- */
+.bulle { background: var(--panneau-plein); border: 1px solid var(--bord); border-radius: 10px; padding: 8px 12px;
+         font-family: var(--police); font-size: 16px; color: var(--encre); line-height: 1.4; box-shadow: var(--ombre); }
+.bulle b { font-size: 17px; }
+.bulle .v { font-variant-numeric: tabular-nums; font-weight: 650; }
+.bulle .discret { color: var(--encre-3); font-size: 16px; }
+.bulle .clic { color: var(--accent); font-size: 16px; }
+
+/* --- Pied de page : source et date ---------------------------------------------------- */
+#source { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding: 9px 20px; font-size: 16px; color: var(--encre-3);
+          background: linear-gradient(to top, var(--fond) 30%, transparent); text-align: center; pointer-events: none;
+          line-height: 1.35; }
+#source b { color: var(--encre-2); font-weight: 600; }
+
+/* --- Chiffre-choc animé ----------------------------------------------------------------- */
+.choc { font-size: clamp(56px, 8vw, 112px); font-weight: 800; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
+.choc small { font-size: .38em; font-weight: 650; letter-spacing: -0.01em; margin-left: .15em; }
+
+/* --- Graphiques d3 (axes, grille) -------------------------------------------------------- */
+.graphe text { font-family: var(--police); font-size: 16px; fill: var(--encre-3); }
+.graphe .axe path, .graphe .axe line { stroke: var(--axe); }
+.graphe .grille line { stroke: var(--grille); }
+.graphe .grille path { display: none; }
+.graphe .etiquette { fill: var(--encre); font-size: 16px; font-weight: 600; }
+
+/* --- Petits écrans --------------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  #barre .marque small, #barre nav a .txt { display: none; }
+}
+@media (max-width: 900px) {
+  #gauche { width: auto; right: 16px; max-height: 42vh; }
+  #legende { left: 16px; right: 16px; bottom: 56px; }
+  #fiche { width: auto; left: 16px; top: auto; bottom: 16px; max-height: 70vh; }
+  body.fiche-ouverte #outils { right: 16px; }
+}
+
+/* =============================================================================
+   Socle v2 : écrans (Présentation · Planisphère · Globe), page de présentation, planisphère
+   ============================================================================= */
+body.a-ecrans { --haut-onglets: 56px; overflow: hidden; }
+
+/* --- Onglets des écrans --------------------------------------------------------------- */
+#onglets {
+  position: fixed; top: var(--haut-barre); left: 0; right: 0; height: var(--haut-onglets); z-index: 45;
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 20px;
+  background: var(--panneau); border-bottom: 1px solid var(--bord);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+#onglets .titre-page { position: absolute; left: 24px; font-size: 16px; font-weight: 650; color: var(--encre-2);
+                       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 26vw; }
+#onglets .titre-page .num { color: var(--accent); margin-right: 6px; }
+#onglets button {
+  border: 1px solid transparent; background: transparent; color: var(--encre-2); font: inherit; font-size: 17px;
+  font-weight: 550; padding: 8px 18px; border-radius: 999px; cursor: pointer; transition: all .2s; display: flex; gap: 8px; align-items: center;
+}
+#onglets button .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+                     font-size: 16px; font-weight: 700; background: var(--voile); color: var(--encre-3); }
+#onglets button:hover { color: var(--encre); background: var(--voile); }
+#onglets button.actif { color: var(--encre); border-color: var(--bord-fort); background: var(--panneau-plein); box-shadow: 0 1px 6px rgba(0,0,0,.08); }
+#onglets button.actif .n { background: var(--accent); color: var(--panneau-plein); }
+#onglets .aide { position: absolute; right: 24px; font-size: 16px; color: var(--encre-3); }
+#onglets .aide kbd { font-family: var(--police); font-size: 16px; border: 1px solid var(--bord-fort); border-radius: 5px; padding: 0 6px; margin: 0 2px; }
+
+/* --- Écrans ------------------------------------------------------------------------------ */
+.ecran { position: fixed; inset: var(--haut-entete) 0 0 0; opacity: 0; visibility: hidden; transition: opacity .45s ease, visibility 0s .45s; }
+.ecran.actif { opacity: 1; visibility: visible; transition: opacity .45s ease; }
+/* Les outils du globe (rotation, vue) n'existent que sur l'écran Globe. */
+body.a-ecrans:not(.sur-globe) #outils { display: none; }
+
+/* --- Écran Présentation ----------------------------------------------------------------- */
+.presentation { display: grid; grid-template-columns: 42% 1fr; height: 100%; }
+.illustration { position: relative; overflow: hidden; margin: 0; background: #0d1422; }
+.illustration img { width: 100%; height: 100%; object-fit: cover; display: block; transform-origin: 50% 50%; }
+.ecran.actif .illustration img { animation: lent-zoom 24s ease-out forwards; }
+@keyframes lent-zoom { from { transform: scale(1.0); } to { transform: scale(1.07); } }
+.illustration::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                       background: linear-gradient(to top, rgba(8,12,20,.78) 0%, rgba(8,12,20,0) 32%); }
+.illustration figcaption { position: absolute; left: 22px; right: 22px; bottom: 16px; z-index: 1; color: #e6e5df; font-size: 16px; line-height: 1.4; }
+.illustration figcaption .legende-photo { color: #fff; font-weight: 600; display: block; margin-bottom: 2px; }
+.illustration figcaption a { color: #e6e5df; }
+.texte-presentation { display: flex; flex-direction: column; padding: 36px 56px 104px; min-height: 0; overflow-y: auto; gap: 16px; }
+/* Sur l'écran Présentation, le pied de page source ne couvre que la colonne de texte. */
+body.sur-presentation #source { left: 42%; text-align: left; padding: 5px 56px 6px; line-height: 1.3; background: var(--fond); border-top: 1px solid var(--bord); }
+/* Place réservée sous le texte = hauteur mesurée du pied de page (socle.js, MIG.source) : elle prime sur les marges des pages. */
+body.sur-presentation .texte-presentation { padding-top: 24px !important; padding-bottom: calc(var(--haut-source, 48px) + 14px) !important; gap: 12px !important; }
+.texte-presentation .surtitre { font-size: 16px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.texte-presentation h1 { font-size: clamp(36px, 3.2vw, 54px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; margin: 0; }
+.description { font-size: 20px; line-height: 1.55; color: var(--encre-2); max-width: 72ch; }
+.description p { margin: 0 0 10px; }
+.description b { color: var(--encre); }
+.texte-presentation .notion { max-width: 72ch; font-size: 17px; margin: 0; }
+.bas-presentation { margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.bas-presentation.sans-graphe { grid-template-columns: 1fr; }
+.tuiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-content: start; }
+.bas-presentation.sans-graphe .tuiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tuile { border: 1px solid var(--bord); border-radius: 14px; padding: 14px 16px 12px; background: var(--panneau-plein);
+         box-shadow: var(--ombre); opacity: 0; transform: translateY(10px); }
+.ecran.actif .tuile { animation: monte-tuile .6s cubic-bezier(.2,.8,.2,1) forwards; }
+.ecran.actif .tuile:nth-child(2) { animation-delay: .08s; }
+.ecran.actif .tuile:nth-child(3) { animation-delay: .16s; }
+.ecran.actif .tuile:nth-child(4) { animation-delay: .24s; }
+@keyframes monte-tuile { to { opacity: 1; transform: none; } }
+.tuile .val { font-size: clamp(30px, 2.4vw, 42px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.tuile .val small { font-size: .5em; font-weight: 650; letter-spacing: 0; margin-left: 4px; color: var(--encre-2); }
+.tuile .lib { font-size: 17px; color: var(--encre); margin-top: 6px; line-height: 1.35; }
+.tuile .src { font-size: 16px; color: var(--encre-3); margin-top: 4px; }
+.tuile.principale { border-color: var(--accent); }
+.tuile.cemac { border-color: var(--cemac); }
+.graphe-cle { border: 1px solid var(--bord); border-radius: 14px; padding: 14px 16px 10px; background: var(--panneau-plein);
+              box-shadow: var(--ombre); display: flex; flex-direction: column; min-height: 200px; }
+.graphe-cle h3 { font-size: 17px; margin: 0 0 2px; font-weight: 700; letter-spacing: -0.01em; }
+.graphe-cle .sous { font-size: 16px; color: var(--encre-3); margin-bottom: 6px; }
+.graphe-cle .zone { flex: 1; min-height: 0; position: relative; }
+.graphe-cle .zone svg { display: block; width: 100%; height: 100%; overflow: visible; }
+/* Bouton « Voir le planisphère » en haut à droite de la colonne de texte : il ne prend pas de place en bas. */
+.texte-presentation { position: relative; }
+.suite { position: absolute; top: 20px; right: 56px; }
+.suite .bouton { font-weight: 650; color: var(--accent); border-color: var(--accent); }
+
+/* --- Écran Planisphère ------------------------------------------------------------------ */
+.planisphere { position: absolute; inset: 0; }
+.planisphere svg { display: block; width: 100%; height: 100%; cursor: grab; }
+.planisphere svg:active { cursor: grabbing; }
+.planisphere .sphere { fill: var(--globe-ocean); opacity: .55; }
+.planisphere .graticule { fill: none; stroke: var(--globe-trait); stroke-width: .5; opacity: .5; }
+.planisphere .pays path { stroke: var(--globe-trait); stroke-width: .6; vector-effect: non-scaling-stroke; transition: opacity .4s, fill .5s; }
+.planisphere .pays path.cliquable { cursor: pointer; }
+.planisphere .pays path.cliquable:hover { stroke: var(--globe-choisi); stroke-width: 1.4; }
+.planisphere .pays path.cemac { stroke: var(--encre-2); stroke-width: 1.2; }
+/* Pays reliés au pays choisi : contour de la couleur de la flèche (rouge = destination, vert d'eau = origine). */
+.planisphere .pays path.lie-depart  { stroke: var(--depart);  stroke-width: 2.2; }
+.planisphere .pays path.lie-arrivee { stroke: var(--arrivee); stroke-width: 2.2; }
+.planisphere .pays path.lie-deux    { stroke: var(--encre);   stroke-width: 2.2; }
+.planisphere .pays path.choisi { stroke: var(--globe-choisi); stroke-width: 2.2; }
+.planisphere .pays path.efface { opacity: .28; }
+.planisphere .fleche path.corps { fill: none; stroke-linecap: round; }
+/* Liseré clair autour des flèches : elles restent lisibles sur le fond ocre. */
+.planisphere .fleche { filter: drop-shadow(0 0 1.5px var(--panneau-plein)); }
+.planisphere .fleche:hover path.corps { filter: brightness(1.12); }
+.planisphere .etiquette-fleche { font-family: var(--police); font-size: 16px; font-weight: 650; fill: var(--encre);
+                                 paint-order: stroke; stroke: var(--panneau-plein); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.planisphere .etiquette-fleche tspan.v { font-weight: 500; fill: var(--encre-2); }
+.planisphere .origine { fill: var(--globe-choisi); stroke: var(--panneau-plein); stroke-width: 2; }
+.planisphere .point { stroke: var(--panneau-plein); stroke-width: .8; }
+.bulle-flottante { position: fixed; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .15s; max-width: 320px; }
+.bulle-flottante.visible { opacity: 1; }
+.p-fleches { bottom: 56px; left: 16px; padding: 10px 12px; z-index: 10; width: 360px; }
+.p-fleches .legende .titre { margin-bottom: 4px; }
+.p-fleches .legende .case { min-width: 0; }
+.p-fleches .legende .case i { height: 10px; }
+.p-fleches .legende .case small { font-size: 16px; white-space: normal; line-height: 1.15; margin-top: 2px; }
+.p-fleches .bascule { margin-top: 8px !important; }
+.p-fleches .bascule button { padding: 4px 9px; }
+.p-fleches .echelle-fleches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 8px; }
+.p-fleches .echelle-fleches div { display: flex; align-items: center; gap: 6px; font-size: 16px; color: var(--encre-2); font-variant-numeric: tabular-nums; }
+.p-fleches .echelle-fleches div:first-child { flex-basis: 100%; }
+.p-fleches .echelle-fleches i { display: inline-block; border-radius: 4px; background: var(--encre-3); }
+/* La fiche pays est réservée à l'écran Globe. */
+body.sur-planisphere #fiche { display: none; }
+body.sur-planisphere.fiche-ouverte .p-zoom { right: 16px; }
+.p-zoom { bottom: 56px; right: 16px; padding: 6px; display: flex; flex-direction: column; gap: 6px; z-index: 10; }
+.p-zoom .bouton { width: 44px; padding: 6px 0; font-size: 20px; line-height: 1; }
+body.fiche-ouverte .p-zoom { right: 452px; }
+
+@media (max-width: 1100px) {
+  .presentation { grid-template-columns: 1fr; grid-template-rows: 34vh auto; overflow-y: auto; }
+  .bas-presentation, .bas-presentation.sans-graphe .tuiles { grid-template-columns: 1fr; }
+  #onglets .titre-page, #onglets .aide { display: none; }
+}
