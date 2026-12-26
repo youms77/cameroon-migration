@@ -1,11 +1,26 @@
 [English version](README.md)
 
-# Les migrations en chiffres, de la planète au Cameroun
+# Migrations internationales, du monde au Cameroun
 
-Comment lire et vérifier des statistiques sur les migrations ? Le tableau de bord distingue stocks, flux et taux et parcourt six questions : la planète, les études, la fuite, le Cameroun, les routes dangereuses et la fuite des cerveaux.
+## Présentation
 
-Les chiffres viennent d'organismes cités (ONU, UNESCO, HCR, OIM, OCDE, OMS). Chaque page propose une présentation, un planisphère et un globe.
+Ce tableau de bord présente les migrations internationales à partir des données de l'ONU, de l'UNESCO, du HCR, de l'OIM, de l'OCDE et de l'OMS. Il distingue les stocks, les flux et les taux, trois mesures souvent confondues.
+
+Les données sont organisées en six thèmes. Chacun comprend une présentation, un planisphère des flux et un globe interactif.
+
+## Contenu
+
+- Population migrante dans le monde
+- Mobilité étudiante
+- Réfugiés
+- Immigration et émigration du Cameroun
+- Morts et disparus sur les routes migratoires
+- Émigration des médecins et des infirmiers
+
+## Consultation
 
 - [Ouvrir le tableau de bord](https://youms77.github.io/cameroon-migration/) (en français)
 
-Auteur : YOUMBI BILLONG Joël, Club DataTech, ISSEA (Yaoundé).
+## Auteur
+
+YOUMBI BILLONG Joël, Club DataTech, ISSEA (Yaoundé).
